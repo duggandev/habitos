@@ -1,5 +1,5 @@
 export interface PlanCuponDTO {
-    id: number;
+    id: string;
     nombre: string;
     codigo: string;
 }

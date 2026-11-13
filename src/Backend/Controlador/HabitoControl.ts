@@ -209,7 +209,7 @@ export class HabitoControl {
     }
 
     // Cambiar rol de un miembro del grupo
-    async cambiarRolMiembro(idGrupo: string, idMiembro: string, nuevoRol: 'miembro' | 'administrador', token: string): Promise<{ id_clerk: string; rol: string; mensaje: string }> {
+    async cambiarRolMiembro(idGrupo: string, idMiembro: string, nuevoRol: 'miembro' | 'administrador', token: string): Promise<{ id_usuario: string; rol: string; mensaje: string }> {
         try {
             if (!token) {
                 throw new Error('Token de autenticación requerido');

@@ -7,10 +7,10 @@ const DB_NAME = 'habitos-db';
 const DB_VERSION = 1;
 const NOTIFICATION_STORE = 'notifications';
 
-export interface NotificationSettings {
+export interface NotificationSettings<TConfigs = Record<string, unknown>> {
   timezone: string;
   endHour: number;
-  configs: Record<string, any>;
+  configs: TConfigs;
 }
 
 export async function initDB(): Promise<IDBDatabase> {
@@ -38,7 +38,7 @@ export async function initDB(): Promise<IDBDatabase> {
 }
 
 // Guarda datos en la base de datos
-export async function saveData(storeName: string, id: string, data: any): Promise<void> {
+export async function saveData<T extends object>(storeName: string, id: string, data: T): Promise<void> {
   try {
     const db = await initDB();
     return new Promise((resolve, reject) => {
@@ -73,7 +73,8 @@ export async function loadData<T>(storeName: string, id: string): Promise<T | nu
       
       request.onsuccess = () => {
         if (request.result) {
-          const { id: _, ...data } = request.result;
+          const data = { ...(request.result as Record<string, unknown>) };
+          delete data.id;
           resolve(data as T);
         } else {
           resolve(null);
@@ -119,11 +120,11 @@ export async function deleteData(storeName: string, id: string): Promise<void> {
 }
 
 export const idbHelper = {
-  saveNotificationSettings: async (settings: NotificationSettings) => {
+  saveNotificationSettings: async <TConfigs>(settings: NotificationSettings<TConfigs>) => {
     return saveData(NOTIFICATION_STORE, 'settings', settings);
   },
   
-  loadNotificationSettings: async (): Promise<NotificationSettings | null> => {
-    return loadData<NotificationSettings>(NOTIFICATION_STORE, 'settings');
+  loadNotificationSettings: async <TConfigs = Record<string, unknown>>(): Promise<NotificationSettings<TConfigs> | null> => {
+    return loadData<NotificationSettings<TConfigs>>(NOTIFICATION_STORE, 'settings');
   }
 };

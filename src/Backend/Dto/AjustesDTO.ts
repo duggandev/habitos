@@ -5,7 +5,7 @@ export interface TimezoneDTO {
 }
 
 export interface UsuarioAjustesDTO {
-    id_clerk: string;
+    id_usuario: string;
     correo: string;
     nombre_completo: string;
     url_imagen: string;

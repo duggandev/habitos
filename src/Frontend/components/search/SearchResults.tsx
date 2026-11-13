@@ -18,13 +18,14 @@ interface SearchResultsDropdownProps {
 
 const getIconAndColor = (type: SearchResult['type'], description: string) => {
   switch (type) {
-    case 'habito':
+    case 'habito': {
       // Si el hábito es "a eliminar", usamos rojo, si no, azul
       const isHabitToQuit = description.includes('eliminar');
       return {
         icon: <Target className={`w-4 h-4 ${isHabitToQuit ? 'text-red-400' : 'text-blue-400'}`} />,
         textColor: isHabitToQuit ? 'group-hover:text-red-400' : 'group-hover:text-blue-400'
       };
+    }
     case 'actividad':
       return {
         icon: <Activity className="w-4 h-4 text-green-400" />,

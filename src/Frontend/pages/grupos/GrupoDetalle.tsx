@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@/Frontend/auth/AuthContext';
 import { useHabits } from '../../layouts/state/HabitsContext';
 import { GrupoControl } from '../../../Backend/Controlador/GrupoControl';
 import { HabitoControl } from '../../../Backend/Controlador/HabitoControl';
@@ -32,8 +32,8 @@ const GrupoDetalle: React.FC = () => {
   const navigate = useNavigate();
   const { getToken, userId } = useAuth();
   const { refetchHabits } = useHabits();
-  const grupoControl = new GrupoControl();
-  const habitoControl = new HabitoControl();
+  const grupoControl = useMemo(() => new GrupoControl(), []);
+  const habitoControl = useMemo(() => new HabitoControl(), []);
 
   const [grupo, setGrupo] = useState<GrupoRespuestaDTO | null>(null);
   const [habitos, setHabitos] = useState<HabitoRespuestaDTO[]>([]);

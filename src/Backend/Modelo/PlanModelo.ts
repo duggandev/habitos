@@ -28,10 +28,10 @@ export class PlanModelo {
     }
 
     esPlanPremium(suscripcion: SuscripcionDTO): boolean {
-        return suscripcion.plan.codigo === 'premium';
+        return suscripcion.plan.codigo === 'premium' || suscripcion.plan.codigo === 'pro';
     }
 
-    obtenerMaximoHabitos(suscripcion: SuscripcionDTO): number {
+    obtenerMaximoHabitos(suscripcion: SuscripcionDTO): number | null {
         return suscripcion.plan.max_habitos;
     }
 

@@ -1,6 +1,6 @@
 // src/App.tsx
 import { Suspense } from 'react';
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@/Frontend/auth/AuthContext";
 import AppRoutes from "./Frontend/routes/Routes";
 import ErrorBoundary from "./Frontend/components/Error/ErrorBoundary";
 

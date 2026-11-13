@@ -1,5 +1,4 @@
-import { format } from 'date-fns';
-import { toZonedTime } from 'date-fns-tz';
+import { formatInTimeZone, fromZonedTime, toZonedTime } from 'date-fns-tz';
 
 /**
  * Utilidades para el manejo de zonas horarias y fechas de notificaciones
@@ -21,18 +20,8 @@ export function convertUTCToUserTime(date: Date, timeZone: string): Date {
  * @param timeZone Zona horaria del usuario
  * @returns Fecha en UTC
  */
-export function convertUserTimeToUTC(date: Date, /* timeZone: string */): Date {
-  // Nota: zonedTimeToUtc ya no existe en date-fns-tz
-  // Podemos obtener una aproximación usando Date directamente
-  const localTime = new Date(date);
-  return new Date(Date.UTC(
-    localTime.getFullYear(),
-    localTime.getMonth(),
-    localTime.getDate(),
-    localTime.getHours(),
-    localTime.getMinutes(),
-    localTime.getSeconds()
-  ));
+export function convertUserTimeToUTC(date: Date, timeZone: string): Date {
+  return fromZonedTime(date, timeZone);
 }
 
 /**
@@ -61,7 +50,7 @@ export function calculateNotificationTimes(
   return hoursBeforeEnd.map(hours => {
     const notificationTime = new Date(endTimeToday);
     notificationTime.setHours(notificationTime.getHours() - hours);
-    return notificationTime;
+    return fromZonedTime(notificationTime, timeZone);
   });
 }
 
@@ -77,8 +66,7 @@ export function formatUserTime(
   timeZone: string,
   formatStr: string = 'HH:mm'
 ): string {
-  const userTime = convertUTCToUserTime(date, timeZone);
-  return format(userTime, formatStr);
+  return formatInTimeZone(date, timeZone, formatStr);
 }
 
 /**
@@ -88,7 +76,8 @@ export function formatUserTime(
  * @returns true si la fecha ya pasó, false en caso contrario
  */
 export function hasTimePassedInUserTimezone(date: Date, timeZone: string): boolean {
-  const userNow = convertUTCToUserTime(new Date(), timeZone);
-  const userDate = convertUTCToUserTime(date, timeZone);
-  return userNow.getTime() > userDate.getTime();
+  // La comparación entre instantes no cambia por zona horaria; se valida la
+  // zona para mantener el mismo contrato que el resto de estas utilidades.
+  new Intl.DateTimeFormat('en', { timeZone }).format(date);
+  return Date.now() > date.getTime();
 }

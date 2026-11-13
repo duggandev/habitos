@@ -6,13 +6,27 @@ import {
   BarChart3,
   Gift,
   Settings,
+  Lock,
   Receipt,
+  UsersRound,
+  ShieldCheck,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 import { useHabits } from "../state/HabitsContext";
 import { useSubscription } from "../state/SubscriptionContext";
+import { getPlanCapabilities, type PlanCapabilities } from "@/lib/planAccess";
+import { useAdminAccess } from "@/Frontend/admin/AdminContext";
 
-export type NavKey = "home" | "dashboard" | "reports" | "perks" | "settings" | "billing";
+export type NavKey = "home" | "dashboard" | "groups" | "reports" | "perks" | "settings" | "billing" | "admin";
+
+type LockableCapability = keyof Pick<PlanCapabilities, "canUseGroups" | "canUseAdvancedReports">;
+
+interface NavItem {
+  key: NavKey;
+  label: string;
+  icon: React.ElementType;
+  lockedWhenMissing?: LockableCapability;
+  adminOnly?: boolean;
+}
 
 export interface DashboardNavProps {
   active: NavKey;
@@ -20,26 +34,28 @@ export interface DashboardNavProps {
 }
 
 // Elementos principales para la barra móvil
-const MAIN_NAV_ITEMS: { key: NavKey; label: string; icon: React.ElementType }[] = [
+const MAIN_NAV_ITEMS: NavItem[] = [
   { key: "home", label: "Inicio", icon: Home },
   { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { key: "reports", label: "Reportes", icon: BarChart3 },
-  { key: "perks", label: "Beneficios", icon: Gift },
+  { key: "groups", label: "Grupos", icon: UsersRound, lockedWhenMissing: "canUseGroups" },
+  { key: "reports", label: "Reportes", icon: BarChart3, lockedWhenMissing: "canUseAdvancedReports" },
 ];
 
 // Elementos del menú más para móvil
-const MORE_NAV_ITEMS: { key: NavKey; label: string; icon: React.ElementType }[] = [
-  // { key: "billing", label: "Facturación", icon: Receipt },
+const MORE_NAV_ITEMS: NavItem[] = [
+  { key: "perks", label: "Beneficios", icon: Gift },
+  { key: "billing", label: "Facturación", icon: Receipt },
   { key: "settings", label: "Ajustes", icon: Settings },
+  { key: "admin", label: "Administración", icon: ShieldCheck, adminOnly: true },
 ];
 
 // Todos los elementos para la vista de escritorio
 const NAV_ITEMS = [...MAIN_NAV_ITEMS, ...MORE_NAV_ITEMS];
 
 export default function DashboardNav({ active, onSelect }: DashboardNavProps) {
-  const navigate = useNavigate();
   const { habits } = useHabits();
   const { subscription, isLoading, error } = useSubscription();
+  const { isAdmin } = useAdminAccess();
   const [showMoreMenu, setShowMoreMenu] = React.useState(false);
   const [isClosing, setIsClosing] = React.useState(false);
 
@@ -65,54 +81,50 @@ export default function DashboardNav({ active, onSelect }: DashboardNavProps) {
     };
   }, [showMoreMenu]);
 
-  // Debug
-  React.useEffect(() => {
-    if (!isLoading && subscription) {
-    }
-  }, [subscription, isLoading]);
-
-  const total = habits?.length ?? 0;
-  const isPremium = subscription?.plan.codigo === 'premium';
+  const total = habits?.filter((habit) => !habit.es_grupal && !habit.archivado).length ?? 0;
+  const capabilities = getPlanCapabilities(subscription?.plan);
+  const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+  const visibleMoreNavItems = MORE_NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
   const maxHabits = subscription?.plan.max_habitos;
-  // Si es premium o max_habitos es null, mostramos progreso 0 (ilimitado)
-  const percent = isPremium || maxHabits === null
+  const percent = capabilities.hasUnlimitedHabits || maxHabits === null || maxHabits === undefined
     ? 0
     : Math.min(100, Math.round((total / (maxHabits ?? 5)) * 100));
 
   return (
     <>
       {/* Sidebar (md+) fijo al hacer scroll */}
-      <aside className="hidden md:block md:sticky md:top-20 md:h-[calc(100vh-5rem)] md:overflow-auto self-start">
-        <div className="rounded-2xl border border-white/10 bg-gray-900/40 p-3">
-          <div className="mb-3 text-xs uppercase tracking-wider text-gray-400">
+      <aside className="hidden self-start md:block">
+        <div className="rounded-2xl border border-white/10 bg-gray-900/40 p-2.5">
+          <div className="mb-2 px-1 text-[11px] uppercase tracking-wider text-gray-400">
             Navegación
           </div>
-          <nav className="space-y-2">
-            {NAV_ITEMS.map(({ key, icon: Icon, label }) => {
+          <nav className="space-y-1">
+            {visibleNavItems.map(({ key, icon: Icon, label, lockedWhenMissing }) => {
               const isActive = key === active;
+              const isLocked = !isLoading && lockedWhenMissing ? !capabilities[lockedWhenMissing] : false;
               return (
                 <button
                   key={key}
-                  onClick={() => {
-                    onSelect(key);
-                    navigate(`/${key}`);
-                  }}
-                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition
+                  onClick={() => onSelect(key)}
+                  aria-label={`${label}${isLocked ? ' (no incluido en tu plan)' : ''}`}
+                  title={isLocked ? `${label}: no incluido en tu plan` : label}
+                  className={`w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-sm font-medium transition
                   ${isActive
                       ? "bg-emerald-900/30 text-emerald-300 border border-emerald-500/30"
                       : "text-gray-300 hover:text-white hover:bg-white/5"
                     }`}
                 >
                   <Icon className="w-4 h-4" />
-                  {label}
+                  <span className="flex-1 text-left">{label}</span>
+                  {isLocked && <Lock className="h-3.5 w-3.5 text-amber-300" />}
                 </button>
               );
             })}
           </nav>
 
           {/* Tarjeta de plan */}
-          <div className="mt-6 rounded-xl border border-white/10 bg-gray-900/50 p-4">
-            <div className={`text-sm font-semibold ${subscription?.plan.codigo === 'premium'
+          <div className="mt-4 rounded-xl border border-white/10 bg-gray-900/50 p-3">
+            <div className={`text-sm font-semibold ${capabilities.hasUnlimitedHabits
               ? 'text-purple-300'
               : 'text-gray-300'
               }`}>
@@ -128,25 +140,25 @@ export default function DashboardNav({ active, onSelect }: DashboardNavProps) {
               )}
             </div>
             <div className="mt-1 text-xs text-gray-400">
-              Hábitos: {total} {isPremium || maxHabits === null ? (
+              Hábitos personales: {total} {capabilities.hasUnlimitedHabits ? (
                 <span className="text-purple-300">/ ∞</span>
               ) : (
                 `/${maxHabits ?? 5}`
               )}
             </div>
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-800">
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-800">
               <div
-                className={`h-full bg-gradient-to-r ${isPremium
+                className={`h-full bg-gradient-to-r ${capabilities.hasUnlimitedHabits
                   ? 'from-purple-600 to-pink-600'
                   : 'from-blue-600 to-purple-600'
                   }`}
                 style={{ width: `${percent}%` }}
               />
             </div>
-            {subscription?.plan.codigo !== 'premium' && (
+            {!capabilities.hasUnlimitedHabits && (
               <button
                 onClick={() => window.location.href = '/perks'}
-                className="mt-4 w-full rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-sm font-semibold text-blue-300 hover:bg-blue-500/20"
+                className="mt-3 w-full rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-300 hover:bg-blue-500/20"
               >
                 Mejorar plan
               </button>
@@ -158,20 +170,21 @@ export default function DashboardNav({ active, onSelect }: DashboardNavProps) {
       {/* Bottom bar (móvil) fixed y siempre visible */}
       <div className="md:hidden fixed-nav-bottom border-t border-white/10 bg-gray-950 shadow-lg">
         <nav className="grid grid-cols-5 gap-1 px-2 py-2 bg-gray-950" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
-          {MAIN_NAV_ITEMS.map(({ key, icon: Icon, label }) => {
+          {MAIN_NAV_ITEMS.map(({ key, icon: Icon, label, lockedWhenMissing }) => {
             const isActive = key === active;
+            const isLocked = !isLoading && lockedWhenMissing ? !capabilities[lockedWhenMissing] : false;
             return (
               <button
                 key={key}
-                onClick={() => {
-                  onSelect(key);
-                  navigate(`/${key}`);
-                }}
+                onClick={() => onSelect(key)}
                 className="flex flex-col items-center justify-center py-1.5"
-                aria-label={label}
-                title={label}
+                aria-label={`${label}${isLocked ? ' (no incluido en tu plan)' : ''}`}
+                title={isLocked ? `${label}: no incluido en tu plan` : label}
               >
-                <Icon className={`w-5 h-5 ${isActive ? "text-blue-400" : "text-gray-400"}`} />
+                <div className="relative">
+                  <Icon className={`w-5 h-5 ${isActive ? "text-blue-400" : "text-gray-400"}`} />
+                  {isLocked && <Lock className="absolute -right-2 -top-1 h-3 w-3 text-amber-300" />}
+                </div>
                 <span className={`mt-0.5 text-[11px] ${isActive ? "text-blue-300" : "text-gray-400"}`}>
                   {label}
                 </span>
@@ -186,8 +199,8 @@ export default function DashboardNav({ active, onSelect }: DashboardNavProps) {
                 aria-label="Más"
                 title="Más opciones"
               >
-                <Settings className={`w-5 h-5 ${MORE_NAV_ITEMS.some(item => item.key === active) ? "text-blue-400" : "text-gray-400"}`} />
-                <span className={`mt-0.5 text-[11px] ${MORE_NAV_ITEMS.some(item => item.key === active) ? "text-blue-300" : "text-gray-400"}`}>
+                <Settings className={`w-5 h-5 ${visibleMoreNavItems.some(item => item.key === active) ? "text-blue-400" : "text-gray-400"}`} />
+                <span className={`mt-0.5 text-[11px] ${visibleMoreNavItems.some(item => item.key === active) ? "text-blue-300" : "text-gray-400"}`}>
                   Más
                 </span>
               </button>
@@ -224,8 +237,9 @@ export default function DashboardNav({ active, onSelect }: DashboardNavProps) {
 
                   {/* Lista de opciones */}
                   <div className="space-y-2">
-                    {NAV_ITEMS.map(({ key, icon: Icon, label }) => {
+                    {visibleNavItems.map(({ key, icon: Icon, label, lockedWhenMissing }) => {
                       const isActive = key === active;
+                      const isLocked = !isLoading && lockedWhenMissing ? !capabilities[lockedWhenMissing] : false;
                       return (
                         <button
                           key={key}
@@ -233,7 +247,6 @@ export default function DashboardNav({ active, onSelect }: DashboardNavProps) {
                             handleCloseModal();
                             setTimeout(() => {
                               onSelect(key);
-                              navigate(`/${key}`);
                             }, 300);
                           }}
                           className={`flex w-full items-center gap-4 rounded-xl px-4 py-3 text-left transition-colors ${isActive
@@ -246,14 +259,19 @@ export default function DashboardNav({ active, onSelect }: DashboardNavProps) {
                             <Icon className="h-5 w-5" />
                           </div>
                           <div>
-                            <div className="font-medium">{label}</div>
+                            <div className="flex items-center gap-2 font-medium">
+                              {label}
+                              {isLocked && <Lock className="h-3.5 w-3.5 text-amber-300" />}
+                            </div>
                             <div className="text-xs text-gray-400">
                               {key === "home" && "Gestiona tus hábitos diarios"}
                               {key === "dashboard" && "Visualiza tu progreso"}
+                              {key === "groups" && "Comparte hábitos con tu grupo"}
                               {key === "reports" && "Analiza tu rendimiento"}
                               {key === "perks" && "Descubre beneficios premium"}
                               {key === "billing" && "Gestiona tu suscripción"}
                               {key === "settings" && "Personaliza tu experiencia"}
+                              {key === "admin" && "Gestiona usuarios y cupones"}
                             </div>
                           </div>
                         </button>

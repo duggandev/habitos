@@ -23,33 +23,33 @@ const GruposPage: React.FC = () => {
   };
 
   return (
-    <div className="container mx-auto px-4 py-6">
+    <div className="container mx-auto px-4 py-6 text-gray-100">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-          <Users className="h-6 w-6 text-primary" />
+        <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-100">
+          <Users className="h-6 w-6 text-emerald-400" />
           Grupos
         </h1>
-        <p className="mt-1 text-gray-600">
+        <p className="mt-1 text-gray-400">
           Gestiona tus grupos y comparte hábitos con otras personas.
         </p>
       </div>
 
       {/* Invitar con link */}
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6 flex flex-col md:flex-row md:items-center justify-between">
+      <div className="mb-6 flex flex-col justify-between rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 md:flex-row md:items-center">
         <div className="flex items-start md:items-center gap-3">
-          <div className="bg-blue-100 p-2 rounded-full">
-            <UserPlus className="h-5 w-5 text-blue-600" />
+          <div className="rounded-full bg-emerald-500/15 p-2">
+            <UserPlus className="h-5 w-5 text-emerald-400" />
           </div>
           <div>
-            <h3 className="font-medium text-blue-800">Invitar a un grupo</h3>
-            <p className="text-sm text-blue-600">
+            <h3 className="font-medium text-emerald-300">Invitar a un grupo</h3>
+            <p className="text-sm text-gray-400">
               Puedes invitar a otras personas a tus grupos desde la página de detalles del grupo.
             </p>
           </div>
         </div>
         <button 
           onClick={() => navigate('/home')}
-          className="mt-3 md:mt-0 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 self-start md:self-center"
+          className="mt-3 self-start rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white transition-colors hover:bg-emerald-700 md:mt-0 md:self-center"
         >
           Ver mis hábitos
         </button>

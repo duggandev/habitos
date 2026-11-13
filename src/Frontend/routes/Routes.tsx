@@ -1,5 +1,5 @@
 import React from "react";
-import { SignedIn, useAuth } from "@clerk/clerk-react";
+import { SignedIn, useAuth } from "@/Frontend/auth/AuthContext";
 
 import { Header } from "../../landing/Header";
 import { Hero } from "../../landing/Hero";
@@ -13,37 +13,40 @@ import ErrorView from "../components/Error/ErrorView";
 import ClearCache from "../components/ui/ClearCache";
 
 import MainLayout from "../layouts/MainLayout";
-import Inicio from "../layouts/inicio/inicio";
-import Dashboard from "../layouts/dashboard/Dashboard";
-import Reportes from "../layouts/reportes/reportes";
-import Beneficios from "../layouts/beneficios/beneficios";
-import SettingsPage from "../layouts/ajustes/ajustes";
-
-import NuevaActividadModal from "../components/modals/NuevaActividadModal";
-import NuevoHabitoGrupal from "../components/modals/NuevoHabitoGrupal";
-import JoinGroupInvitation from "../components/modals/JoinGroupInvitation";
-import HabitoGrupalDetalle from "../components/habits/HabitoGrupalDetalle";
-import GrupoDetalle from "../pages/grupos/GrupoDetalle";
-import GruposPage from "../pages/grupos/GruposPage";
 import { HabitsProvider } from "../layouts/state/HabitsContext";
 import { SubscriptionProvider } from "../layouts/state/SubscriptionContext";
-import { Route, Routes, useNavigate } from "react-router-dom";
-import HabitDetailView from "../layouts/inicio/detalles";
-import ProcesoDePago from "../layouts/beneficios/pagos";
-import SearchResults from "../pages/SearchResults";
-import Facturacion from "../layouts/facturacion/Facturacion";
+import { Route, Routes } from "react-router-dom";
+import PlanFeatureGate from "../components/subscription/PlanFeatureGate";
+import ReportsLockedPreview from "../layouts/reportes/ReportsLockedPreview";
+import GroupsLockedPreview from "../pages/grupos/GroupsLockedPreview";
+import { AdminProvider } from "../admin/AdminContext";
+import AdminRoute from "../admin/AdminRoute";
+
+// Cada pantalla protegida se descarga solo cuando el usuario visita su ruta.
+// Esto evita incluir dashboard, reportes, pagos, grupos y administracion en el
+// JavaScript inicial de la landing.
+const Inicio = React.lazy(() => import("../layouts/inicio/inicio"));
+const Dashboard = React.lazy(() => import("../layouts/dashboard/Dashboard"));
+const Reportes = React.lazy(() => import("../layouts/reportes/reportes"));
+const Beneficios = React.lazy(() => import("../layouts/beneficios/beneficios"));
+const SettingsPage = React.lazy(() => import("../layouts/ajustes/ajustes"));
+const NuevaActividadModal = React.lazy(() => import("../components/modals/NuevaActividadModal"));
+const NuevoHabitoGrupal = React.lazy(() => import("../components/modals/NuevoHabitoGrupal"));
+const JoinGroupInvitation = React.lazy(() => import("../components/modals/JoinGroupInvitation"));
+const HabitoGrupalDetalle = React.lazy(() => import("../components/habits/HabitoGrupalDetalle"));
+const GrupoDetalle = React.lazy(() => import("../pages/grupos/GrupoDetalle"));
+const GruposPage = React.lazy(() => import("../pages/grupos/GruposPage"));
+const HabitDetailView = React.lazy(() => import("../layouts/inicio/detalles"));
+const ProcesoDePago = React.lazy(() => import("../layouts/beneficios/pagos"));
+const SearchResults = React.lazy(() => import("../pages/SearchResults"));
+const Facturacion = React.lazy(() => import("../layouts/facturacion/Facturacion"));
+const AdminPage = React.lazy(() => import("../admin/AdminPage"));
 
 
 // ---------- Landing ----------
 const LandingPage = () => {
   const [showLoginModal, setShowLoginModal] = React.useState(false);
   const [showRegisterModal, setShowRegisterModal] = React.useState(false);
-  const { isSignedIn } = useAuth();
-  const navigate = useNavigate();
-
-  React.useEffect(() => {
-    if (isSignedIn) navigate("/dashboard");
-  }, [isSignedIn, navigate]);
 
   return (
     <div className="min-h-screen bg-white dark:bg-gray-900 transition-colors">
@@ -90,12 +93,9 @@ const ProtectedLayout = ({ children }: { children: React.ReactNode }) => {
     <SignedIn>
       <SubscriptionProvider>
         <HabitsProvider>
-          <MainLayout>
-            <Routes>
-              <Route path="/search" element={<SearchResults />} />
-              <Route path="*" element={children} />
-            </Routes>
-          </MainLayout>
+          <AdminProvider>
+            <MainLayout>{children}</MainLayout>
+          </AdminProvider>
         </HabitsProvider>
       </SubscriptionProvider>
     </SignedIn>
@@ -105,18 +105,11 @@ const ProtectedLayout = ({ children }: { children: React.ReactNode }) => {
 // ---------- Rutas ----------
 const AppRoutes = () => {
   const { isSignedIn } = useAuth();
-  const navigate = useNavigate();
-
-  React.useEffect(() => {
-    if (isSignedIn && window.location.pathname === '/') {
-      navigate('/dashboard');
-    }
-  }, [isSignedIn, navigate]);
 
   return (
     <Routes>
       <Route
-        path="*"
+        path="/"
         element={
           isSignedIn ? (
             <ProtectedLayout>
@@ -134,6 +127,15 @@ const AppRoutes = () => {
         element={
           <ProtectedLayout>
             <Inicio />
+          </ProtectedLayout>
+        }
+      />
+
+      <Route
+        path="/search"
+        element={
+          <ProtectedLayout>
+            <SearchResults />
           </ProtectedLayout>
         }
       />
@@ -163,7 +165,13 @@ const AppRoutes = () => {
         path="/home/grupal"
         element={
           <ProtectedLayout>
-            <NuevoHabitoGrupal onSuccess={() => {}} />
+            <PlanFeatureGate
+              capability="canUseGroups"
+              title="Hábitos grupales no incluidos"
+              description="Los hábitos y grupos compartidos están disponibles en Premium y Pro Anual."
+            >
+              <NuevoHabitoGrupal onSuccess={() => {}} />
+            </PlanFeatureGate>
           </ProtectedLayout>
         }
       />
@@ -181,12 +189,20 @@ const AppRoutes = () => {
         path="/reports"
         element={
           <ProtectedLayout>
-            <Reportes />
+            <PlanFeatureGate
+              capability="canUseAdvancedReports"
+              title="Reportes avanzados no incluidos"
+              description="El plan Free conserva las estadísticas básicas del dashboard. Los reportes detallados y el Coach IA están disponibles en Premium y Pro Anual."
+              unlockLabel="Desbloquear reportes"
+              preview={<ReportsLockedPreview />}
+            >
+              <Reportes />
+            </PlanFeatureGate>
           </ProtectedLayout>
         }
       />
       <Route
-        path="/perks"
+        path="/perks/*"
         element={
           <ProtectedLayout>
             <Beneficios />
@@ -202,10 +218,21 @@ const AppRoutes = () => {
         }
       />
       <Route
-        path="/settings"
+        path="/settings/*"
         element={
           <ProtectedLayout>
             <SettingsPage />
+          </ProtectedLayout>
+        }
+      />
+
+      <Route
+        path="/admin"
+        element={
+          <ProtectedLayout>
+            <AdminRoute>
+              <AdminPage />
+            </AdminRoute>
           </ProtectedLayout>
         }
       />
@@ -215,7 +242,15 @@ const AppRoutes = () => {
         path="/dashboard/grupal"
         element={
           <ProtectedLayout>
-            <GruposPage />
+            <PlanFeatureGate
+              capability="canUseGroups"
+              title="Grupos no incluidos"
+              description="Actualiza a Premium o Pro Anual para crear grupos y compartir hábitos."
+              unlockLabel="Desbloquear grupos"
+              preview={<GroupsLockedPreview />}
+            >
+              <GruposPage />
+            </PlanFeatureGate>
           </ProtectedLayout>
         }
       />
@@ -223,7 +258,13 @@ const AppRoutes = () => {
         path="/dashboard/grupal/:id"
         element={
           <ProtectedLayout>
-            <GrupoDetalle />
+            <PlanFeatureGate
+              capability="canUseGroups"
+              title="Grupos no incluidos"
+              description="Tu plan actual no permite consultar ni administrar grupos."
+            >
+              <GrupoDetalle />
+            </PlanFeatureGate>
           </ProtectedLayout>
         }
       />
@@ -233,7 +274,13 @@ const AppRoutes = () => {
         path="/dashboard/grupal/habit/:id"
         element={
           <ProtectedLayout>
-            <HabitoGrupalDetalle />
+            <PlanFeatureGate
+              capability="canUseGroups"
+              title="Hábitos grupales no incluidos"
+              description="Tu plan actual no permite consultar hábitos grupales."
+            >
+              <HabitoGrupalDetalle />
+            </PlanFeatureGate>
           </ProtectedLayout>
         }
       />
@@ -253,16 +300,6 @@ const AppRoutes = () => {
         element={
           <ProtectedLayout>
             <ProcesoDePago />
-          </ProtectedLayout>
-        }
-      />
-
-      {/* Ruta para procesar invitaciones a grupos */}
-      <Route
-        path="/join-group"
-        element={
-          <ProtectedLayout>
-            <JoinGroupInvitation />
           </ProtectedLayout>
         }
       />

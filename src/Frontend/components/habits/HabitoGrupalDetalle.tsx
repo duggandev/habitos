@@ -1,6 +1,6 @@
-import React, { useState, useEffect, ReactNode } from 'react';
+import React, { useState, useEffect, useCallback, ReactNode } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@/Frontend/auth/AuthContext';
 import { 
   Loader2, 
   ArrowLeft, 
@@ -65,7 +65,7 @@ interface Progreso {
 }
 
 interface MiembroProgreso {
-  id_clerk: string;
+  id_usuario: string;
   nombre: string;
   progreso: Progreso;
   rol: string;
@@ -193,7 +193,7 @@ const HabitoGrupalDetalle: React.FC = () => {
       // Actualizar el estado local eliminando al miembro
       setHabito({
         ...habito,
-        progreso_miembros: habito.progreso_miembros.filter(m => m.id_clerk !== memberId)
+        progreso_miembros: habito.progreso_miembros.filter(m => m.id_usuario !== memberId)
       });
       
       setShowDeleteModal(false);
@@ -234,7 +234,7 @@ const HabitoGrupalDetalle: React.FC = () => {
       setHabito({
         ...habito,
         progreso_miembros: habito.progreso_miembros.map(m => 
-          m.id_clerk === memberToChangeRole ? { ...m, rol: newRole } : m
+          m.id_usuario === memberToChangeRole ? { ...m, rol: newRole } : m
         )
       });
       
@@ -257,7 +257,7 @@ const HabitoGrupalDetalle: React.FC = () => {
   };
 
   // Función para obtener invitaciones pendientes
-  const fetchInvitaciones = async () => {
+  const fetchInvitaciones = useCallback(async () => {
     if (!habito || !habito.grupo.id) return;
 
     try {
@@ -275,18 +275,18 @@ const HabitoGrupalDetalle: React.FC = () => {
       const invitacionesData = await grupoControl.obtenerInvitaciones(habito.grupo.id, token);
       
       // Filtrar solo invitaciones pendientes
-      const invitacionesPendientes = invitacionesData.filter((inv: any) => inv.estado === 'pendiente');
+      const invitacionesPendientes = invitacionesData.filter((inv) => inv.estado === 'pendiente');
 
       // Mapear a InvitacionPendiente
-      const invitacionesPendientesMapped: InvitacionPendiente[] = invitacionesPendientes.map((inv: any) => ({
+      const invitacionesPendientesMapped: InvitacionPendiente[] = invitacionesPendientes.map((inv) => ({
         id: inv.id,
         id_grupo: inv.id_grupo,
-        correo: inv.correo ?? inv.correo_invitado,
+        correo: inv.correo,
         estado: inv.estado,
-        fecha_invitacion: inv.fecha_invitacion ?? inv.fecha_creacion,
-        fecha_creacion: inv.fecha_creacion ?? inv.fecha_invitacion,
-        rol: inv.rol,
-        correo_invitado: inv.correo_invitado ?? inv.correo,
+        fecha_invitacion: inv.fecha_invitacion,
+        fecha_creacion: inv.fecha_invitacion,
+        rol: 'miembro',
+        correo_invitado: inv.correo,
         fecha_respuesta: inv.fecha_respuesta,
         expira_en: inv.expira_en,
       }));
@@ -298,7 +298,7 @@ const HabitoGrupalDetalle: React.FC = () => {
     } finally {
       setIsLoadingInvitaciones(false);
     }
-  };
+  }, [getToken, habito]);
 
   // Función para cancelar una invitación
   const handleCancelInvitation = async (invitationId: string) => {
@@ -310,7 +310,7 @@ const HabitoGrupalDetalle: React.FC = () => {
     if (habito && habito.grupo.id && (habito.mi_rol_en_grupo === 'propietario' || habito.mi_rol_en_grupo === 'administrador')) {
       fetchInvitaciones();
     }
-  }, [habito]);
+  }, [habito, fetchInvitaciones]);
   
   // Función para mostrar el modal de invitación o vista móvil
   const handleShowInviteModal = () => {
@@ -880,19 +880,19 @@ const HabitoGrupalDetalle: React.FC = () => {
             </div>
           ) : (
             filteredMembers.map((miembro) => (
-            <div key={miembro.id_clerk} className="p-6">
+            <div key={miembro.id_usuario} className="p-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <div className="h-10 w-10 overflow-hidden rounded-full bg-gray-700">
                     <div className="flex h-full w-full items-center justify-center bg-blue-600 text-lg font-bold text-white">
-                      {miembro.nombre ? miembro.nombre.charAt(0).toUpperCase() : miembro.id_clerk.charAt(0).toUpperCase()}
+                      {miembro.nombre ? miembro.nombre.charAt(0).toUpperCase() : miembro.id_usuario.charAt(0).toUpperCase()}
                     </div>
                   </div>
                   
                   <div>
                     <h4 className="font-medium text-white">
                       {miembro.nombre || 'Usuario'}
-                      {miembro.id_clerk === userId && <span className="ml-2 text-blue-400">(Tú)</span>}
+                      {miembro.id_usuario === userId && <span className="ml-2 text-blue-400">(Tú)</span>}
                       <span className="ml-2 rounded-full bg-amber-500/20 px-2 py-0.5 text-xs text-amber-400">
                         {miembro.rol}
                       </span>
@@ -925,7 +925,7 @@ const HabitoGrupalDetalle: React.FC = () => {
                     const isOwner = habito.mi_rol_en_grupo === 'propietario';
                     const isAdmin = habito.mi_rol_en_grupo === 'administrador';
                     const isMemberOwner = miembro.rol === 'propietario';
-                    const isNotCurrentUser = miembro.id_clerk !== userId;
+                    const isNotCurrentUser = miembro.id_usuario !== userId;
                     
                     // Reglas de permisos:
                     // - Propietarios pueden gestionar (eliminar/cambiar rol) a administradores y miembros
@@ -939,7 +939,7 @@ const HabitoGrupalDetalle: React.FC = () => {
                     <div className="flex items-center gap-1">
                       {/* Botón de cambiar rol */}
                       <button
-                        onClick={() => confirmChangeRole(miembro.id_clerk, miembro.rol)}
+                        onClick={() => confirmChangeRole(miembro.id_usuario, miembro.rol)}
                         className="flex items-center justify-center rounded-full bg-blue-500/10 p-1.5 text-blue-400 hover:bg-blue-500/20"
                         title={`Cambiar rol (${miembro.rol === 'miembro' ? 'Hacer administrador' : 'Hacer miembro'})`}
                       >
@@ -948,7 +948,7 @@ const HabitoGrupalDetalle: React.FC = () => {
                       
                       {/* Botón de eliminar */}
                       <button
-                        onClick={() => confirmDeleteMember(miembro.id_clerk)}
+                        onClick={() => confirmDeleteMember(miembro.id_usuario)}
                         className="flex items-center justify-center rounded-full bg-red-500/10 p-1.5 text-red-400 hover:bg-red-500/20"
                         title="Eliminar miembro"
                       >

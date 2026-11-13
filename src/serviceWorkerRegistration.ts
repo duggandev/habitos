@@ -60,6 +60,3 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
     return 'denied';
   }
 }
-
-// Registra el Service Worker al importar este archivo
-registerServiceWorker();

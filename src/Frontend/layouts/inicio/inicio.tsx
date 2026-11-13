@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@/Frontend/auth/AuthContext";
 import {
   Check,
   X,
@@ -22,6 +22,9 @@ import StreakAnimation from "../../components/ui/StreakAnimation";
 import EditarHabitoModal from "../../components/modals/EditarHabitoModal";
 import IASuggestionsModal from "../../components/modals/IASuggestionsModal";
 import { useSubscription } from "../state/SubscriptionContext";
+import { requireUserId, supabase, throwIfError } from "@/lib/supabase";
+import { useSettings } from "../../hooks/useSettings";
+import { formatUserInstant } from "@/lib/userTime";
 
 type HabitType = "hacer" | "dejar" | "grupal";
 type Habit = Omit<HabitBase, "tipo"> & { tipo: HabitType; disponibleEn?: string };
@@ -461,6 +464,11 @@ const Inicio: React.FC = () => {
   const [params, setParams] = useSearchParams();
   const { habits, markDone, markFail, removeHabit, editHabit, isLoading, error, refetchHabits } = useHabits();
   const { subscription } = useSubscription();
+  const { settings } = useSettings();
+  const userDate = new Intl.DateTimeFormat('es-ES', {
+    day: '2-digit', month: '2-digit', year: 'numeric', timeZone: settings.zona_horaria,
+  }).format(new Date());
+  const userHour = Number(formatUserInstant(new Date(), { timeZone: settings.zona_horaria }, 'HH'));
 
   const [habitToDelete, setHabitToDelete] = React.useState<Habit | null>(null);
   const initialTab = (params.get("tab") as TabKey) || "hacer";
@@ -505,31 +513,13 @@ const Inicio: React.FC = () => {
       const token = await getToken();
       if (!token) throw new Error('No hay token de autenticación');
 
-      const response = await fetch(`${import.meta.env.VITE_API}/ia-coach/sugerencias-habitos`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ input_usuario: iaInput.trim() })
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || 'Error al obtener sugerencias');
-      }
-
-      if (result.success && result.data) {
-        setIaSuggestions(result.data);
-        // Inicializar checkboxes en false
-        setSelectedHabits({
-          hacer: new Array(result.data.hacer.length).fill(false),
-          dejar: new Array(result.data.dejar.length).fill(false)
-        });
-      } else {
-        throw new Error('Respuesta inválida del servidor');
-      }
+      const goal = iaInput.trim();
+      const suggestions: IASuggestions = {
+        hacer: [`Dedicar 10 minutos a ${goal}`, `Preparar con anticipación una acción para ${goal}`, `Registrar diariamente mi avance en ${goal}`],
+        dejar: [`Evitar distracciones mientras trabajo en ${goal}`, `Dejar de posponer mi siguiente paso para ${goal}`],
+      };
+      setIaSuggestions(suggestions);
+      setSelectedHabits({ hacer: new Array(suggestions.hacer.length).fill(false), dejar: new Array(suggestions.dejar.length).fill(false) });
     } catch (err) {
       setIaError(err instanceof Error ? err.message : 'Error desconocido');
     } finally {
@@ -556,34 +546,13 @@ const Inicio: React.FC = () => {
       const token = await getToken();
       if (!token) throw new Error('No hay token de autenticación');
 
-      const response = await fetch(`${import.meta.env.VITE_API}/habits/bulk`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          hacer: selectedHacer,
-          dejar: selectedDejar
-        })
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || 'Error al registrar hábitos');
-      }
-
-      if (result.success) {
-        setBulkSuccess(result.message);
-        // Cerrar modal y refrescar después de mostrar la confirmación
-        setTimeout(() => {
-          resetIAModal();
-          window.location.reload(); // O usar el contexto para refrescar
-        }, 2000);
-      } else {
-        throw new Error('Error en la respuesta del servidor');
-      }
+      const userId = await requireUserId();
+      const rows = [...selectedHacer.map((title) => ({ user_id: userId, title, kind: 'hacer' as const })), ...selectedDejar.map((title) => ({ user_id: userId, title, kind: 'dejar' as const }))];
+      const { error } = await supabase.from('habits').insert(rows);
+      throwIfError(error);
+      setBulkSuccess(`${rows.length} hábitos registrados correctamente`);
+      await refetchHabits();
+      setTimeout(() => resetIAModal(), 1200);
     } catch (err) {
       setIaError(err instanceof Error ? err.message : 'Error desconocido');
     } finally {
@@ -674,16 +643,12 @@ const Inicio: React.FC = () => {
         
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
           <p className="text-lg text-gray-300">
-            {new Date().toLocaleDateString('es-ES', {
-              day: '2-digit',
-              month: '2-digit',
-              year: 'numeric'
-            })}
+            {userDate}
           </p>
           <span className="text-sm text-emerald-400/80">
-            {new Date().getHours() < 12 
-              ? "¡Buenos días! Hoy será un gran día para tus hábitos" 
-              : new Date().getHours() < 19 
+            {userHour < 12
+              ? "¡Buenos días! Hoy será un gran día para tus hábitos"
+              : userHour < 19
                 ? "¡Buenas tardes! Sigamos con energía" 
                 : "¡Buenas noches! Repasemos tus logros de hoy"}
           </span>

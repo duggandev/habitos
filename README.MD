@@ -17,7 +17,7 @@ Una aplicación web moderna para el seguimiento y gestión de hábitos personale
 - React + TypeScript
 - Vite
 - Tailwind CSS
-- Clerk (Autenticación)
+- Supabase (Autenticación, Postgres y Storage)
 - PWA
 
 ## 🏗️ Instalación
@@ -29,19 +29,19 @@ git clone https://github.com/zamo23/habitos.git
 
 2. Instala las dependencias
 ```bash
-npm install
+pnpm install
 ```
 
 3. Configura las variables de entorno
 Crea un archivo `.env` con las siguientes variables:
 ```env
-VITE_CLERK_PUBLISHABLE_KEY=tu_clerk_key
-VITE_API=tu_api_url
+VITE_SUPABASE_URL=tu_url_de_supabase
+VITE_SUPABASE_PUBLISHABLE_KEY=tu_clave_publicable
 ```
 
 4. Inicia el servidor de desarrollo
 ```bash
-npm run dev
+pnpm dev
 ```
 
 ## 🚀 Despliegue
@@ -49,7 +49,7 @@ npm run dev
 Para construir la aplicación para producción:
 
 ```bash
-npm run build
+pnpm build
 ```
 
 ## 📝 Licencia

@@ -29,7 +29,7 @@ export class PlanControl {
         return this.planModelo.esPlanPremium(suscripcion);
     }
 
-    obtenerMaximoHabitos(suscripcion: SuscripcionDTO): number {
+    obtenerMaximoHabitos(suscripcion: SuscripcionDTO): number | null {
         return this.planModelo.obtenerMaximoHabitos(suscripcion);
     }
 

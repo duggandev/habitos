@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@/Frontend/auth/AuthContext";
+import { getHabitStatsData } from "@/lib/analytics";
 
 export interface Estadisticas {
   tasa_exito: number;
@@ -53,7 +54,7 @@ export interface HabitStatsResponse {
   resumen_general: ResumenGeneral;
 }
 
-export interface HabitoDetalleResponse extends Habito {}
+export type HabitoDetalleResponse = Habito;
 
 export const useHabitStats = () => {
   const { getToken } = useAuth();
@@ -66,22 +67,8 @@ export const useHabitStats = () => {
       try {
         setLoading(true);
         setError(null);
-        const token = await getToken();
-        const apiUrl =
-          import.meta.env.VITE_API || "http://127.0.0.1:5000/api/v1";
-
-        const response = await fetch(`${apiUrl}/habits/stats`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error("Error al cargar estadísticas de hábitos");
-        }
-
-        const result = await response.json();
+        await getToken();
+        const result = await getHabitStatsData();
         setData(result);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Error desconocido");
@@ -95,22 +82,9 @@ export const useHabitStats = () => {
 
   const getHabitoDetail = async (habitoId: string): Promise<HabitoDetalleResponse | null> => {
     try {
-      const token = await getToken();
-      const apiUrl =
-        import.meta.env.VITE_API || "http://127.0.0.1:5000/api/v1";
-
-      const response = await fetch(`${apiUrl}/habits/${habitoId}/stats`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error("Error al cargar detalles del hábito");
-      }
-
-      return await response.json();
+      await getToken();
+      const result = await getHabitStatsData();
+      return result.habitos.find((habito) => habito.id === habitoId) ?? null;
     } catch (err) {
       console.error("Error fetching habit detail:", err);
       return null;

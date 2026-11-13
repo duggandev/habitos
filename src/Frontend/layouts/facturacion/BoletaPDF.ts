@@ -6,14 +6,17 @@ interface GenerarPDFOptions {
 }
 
 export const generarPDF = async ({ filename, html }: GenerarPDFOptions): Promise<void> => {
-  if (!navigator.onLine) {
-    throw new Error('No hay conexión a internet. Por favor, verifica tu conexión.');
-  }
-
   const tempElement = document.createElement('div');
-  tempElement.style.position = 'absolute';
-  tempElement.style.left = '-9999px';
-  tempElement.style.top = '-9999px';
+  // html2canvas puede producir un lienzo vacío cuando el nodo está miles de
+  // píxeles fuera del viewport. Lo mantenemos renderizable, pero detrás de la
+  // aplicación y sin interacción.
+  tempElement.style.position = 'fixed';
+  tempElement.style.left = '0';
+  tempElement.style.top = '0';
+  tempElement.style.width = '760px';
+  tempElement.style.zIndex = '-2147483647';
+  tempElement.style.pointerEvents = 'none';
+  tempElement.style.background = '#ffffff';
   tempElement.innerHTML = html;
   document.body.appendChild(tempElement);
 
@@ -22,7 +25,7 @@ export const generarPDF = async ({ filename, html }: GenerarPDFOptions): Promise
       margin: 10,
       filename: filename,
       image: { 
-        type: 'jpeg', 
+        type: 'jpeg' as const,
         quality: 0.98 
       },
       html2canvas: { 
@@ -31,25 +34,26 @@ export const generarPDF = async ({ filename, html }: GenerarPDFOptions): Promise
         letterRendering: true,
         logging: false,
         allowTaint: true,
-        foreignObjectRendering: true
+        foreignObjectRendering: false,
+        scrollX: 0,
+        scrollY: 0,
+        windowWidth: 800,
       },
       jsPDF: { 
-        unit: 'mm', 
-        format: 'a4', 
-        orientation: 'portrait',
+        unit: 'mm' as const,
+        format: 'a4',
+        orientation: 'portrait' as const,
         compress: true
       }
     };
 
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await document.fonts?.ready;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
-    const pdf = await html2pdf()
-      .from(tempElement)
+    await html2pdf()
       .set(options)
-      .toPdf()
-      .get('pdf');
-
-    pdf.save(filename);
+      .from(tempElement)
+      .save();
 
   } catch (error) {
     console.error('Error al generar el PDF:', error);

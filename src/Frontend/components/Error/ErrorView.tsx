@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HomeIcon, AlertCircle, ArrowLeft, LogIn } from 'lucide-react';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@/Frontend/auth/AuthContext';
 
 interface ErrorViewProps {
   title?: string;

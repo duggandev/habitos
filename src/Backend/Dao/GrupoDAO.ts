@@ -1,466 +1,63 @@
 import { GrupoDTO, GrupoRespuestaDTO, HabitoGrupalDTO, InvitacionGrupoDTO, InvitacionRespuestaDTO, MiembroGrupoDTO } from '../Dto/GrupoDTO';
 import { HabitoRespuestaDTO } from '../Dto/HabitoDTO';
-import { DatabaseError } from './DatabaseError';
+import { requireUserId, supabase, throwIfError } from '@/lib/supabase';
+
+const requireToken = (token: string) => { if (!token) throw new Error('Token de autenticación requerido'); };
+const mapInvite = (row: any): InvitacionRespuestaDTO & Record<string, any> => ({ id: row.id, id_grupo: row.group_id, correo: row.email, correo_invitado: row.email, rol: row.role, estado: row.status, fecha_invitacion: row.created_at, fecha_creacion: row.created_at, fecha_respuesta: row.responded_at ?? undefined, expira_en: row.expires_at, token: row.token });
+const mapGroup = (row: any, userId?: string): GrupoRespuestaDTO => ({ id: row.id, nombre: row.name, descripcion: row.description, id_creador: row.owner_id, fecha_creacion: row.created_at, soy_rol: row.group_members?.find((member: any) => member.user_id === userId)?.role ?? null });
 
 export class GrupoDAO {
-    private apiUrl: string;
+  async crearGrupo(grupo: GrupoDTO, token: string): Promise<GrupoRespuestaDTO> {
+    requireToken(token); const userId = await requireUserId();
+    const { data, error } = await supabase.from('groups').insert({ owner_id: userId, name: grupo.nombre.trim(), description: grupo.descripcion?.trim() || '' }).select().single(); throwIfError(error); return mapGroup(data, userId);
+  }
 
-    constructor() {
-        this.apiUrl = import.meta.env.VITE_API;
-    }
+  async obtenerGrupos(token: string): Promise<GrupoRespuestaDTO[]> {
+    requireToken(token); const userId = await requireUserId();
+    const { data, error } = await supabase.from('groups').select('*, group_members(user_id,role)').order('created_at', { ascending: false }); throwIfError(error); return (data ?? []).map((row) => mapGroup(row, userId));
+  }
 
-    async crearGrupo(grupo: GrupoDTO, token: string): Promise<GrupoRespuestaDTO> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify(grupo)
-            });
+  async obtenerGrupo(idGrupo: string, token: string): Promise<GrupoRespuestaDTO> {
+    requireToken(token); const userId = await requireUserId(); const { data, error } = await supabase.from('groups').select('*, group_members(user_id,role)').eq('id', idGrupo).single(); throwIfError(error); return mapGroup(data, userId);
+  }
 
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al crear el grupo');
-            }
+  async crearHabitoGrupal(idGrupo: string, habito: HabitoGrupalDTO, token: string): Promise<HabitoRespuestaDTO> {
+    requireToken(token); const userId = await requireUserId(); const { data, error } = await supabase.from('habits').insert({ user_id: userId, group_id: idGrupo, title: habito.titulo.trim(), kind: habito.tipo }).select('*, groups(id,name)').single(); throwIfError(error);
+    return { id: data.id, titulo: data.title, tipo: data.kind, archivado: data.archived, es_grupal: true, grupo: { id: data.groups.id, nombre: data.groups.name } };
+  }
 
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al crear el grupo');
-        }
-    }
+  async obtenerHabitosGrupales(idGrupo: string, token: string): Promise<HabitoRespuestaDTO[]> {
+    requireToken(token); const { data, error } = await supabase.from('habits').select('*').eq('group_id', idGrupo).order('created_at'); throwIfError(error); return (data ?? []).map((row) => ({ id: row.id, titulo: row.title, tipo: row.kind, archivado: row.archived, es_grupal: true }));
+  }
 
-    async obtenerGrupos(token: string): Promise<GrupoRespuestaDTO[]> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
+  async invitarUsuario(idGrupo: string, invitacion: InvitacionGrupoDTO, token: string): Promise<InvitacionRespuestaDTO> {
+    requireToken(token); const userId = await requireUserId(); const { data, error } = await supabase.from('group_invites').insert({ group_id: idGrupo, email: invitacion.correo.trim().toLowerCase(), role: invitacion.rol ?? 'miembro', invited_by: userId }).select().single(); throwIfError(error); return mapInvite(data);
+  }
 
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al obtener los grupos');
-            }
+  async invitarUsuariosLote(idGrupo: string, invitaciones: { correo: string; rol?: 'miembro' | 'administrador' }[], token: string): Promise<any> {
+    requireToken(token); const userId = await requireUserId(); const rows = invitaciones.map((item) => ({ group_id: idGrupo, email: item.correo.trim().toLowerCase(), role: item.rol ?? 'miembro', invited_by: userId })); const { data, error } = await supabase.from('group_invites').insert(rows).select(); throwIfError(error); return { invitaciones: (data ?? []).map(mapInvite), total_exitosas: data?.length ?? 0, total_errores: 0, errores: [] };
+  }
 
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al obtener los grupos');
-        }
-    }
+  async obtenerInvitaciones(idGrupo: string, token: string): Promise<InvitacionRespuestaDTO[]> { requireToken(token); const { data, error } = await supabase.from('group_invites').select('*').eq('group_id', idGrupo).order('created_at', { ascending: false }); throwIfError(error); return (data ?? []).map(mapInvite); }
+  async obtenerMisInvitaciones(token: string): Promise<InvitacionRespuestaDTO[]> { requireToken(token); const { data, error } = await supabase.from('group_invites').select('*').eq('status', 'pendiente').order('created_at', { ascending: false }); throwIfError(error); return (data ?? []).map(mapInvite); }
 
-    async obtenerGrupo(id_grupo: string, token: string): Promise<GrupoRespuestaDTO> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/${id_grupo}`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
+  async responderInvitacion(idInvitacion: string, aceptar: boolean, token: string): Promise<InvitacionRespuestaDTO> {
+    requireToken(token); const { data: invite, error: findError } = await supabase.from('group_invites').select('*').eq('id', idInvitacion).single(); throwIfError(findError);
+    const { error } = await supabase.rpc(aceptar ? 'accept_group_invite' : 'reject_group_invite', { invite_token: invite.token }); throwIfError(error);
+    return mapInvite({ ...invite, status: aceptar ? 'aceptada' : 'rechazada', responded_at: new Date().toISOString() });
+  }
 
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al obtener el grupo');
-            }
+  async obtenerMiembrosGrupo(idGrupo: string, token: string): Promise<MiembroGrupoDTO[]> {
+    requireToken(token); const { data, error } = await supabase.from('group_members').select('*, profiles(id,email,full_name,avatar_url)').eq('group_id', idGrupo).order('joined_at'); throwIfError(error);
+    return (data ?? []).map((row: any) => ({ id: row.id, id_usuario: row.user_id, id_grupo: row.group_id, nombre_usuario: row.profiles?.full_name || 'Usuario', correo_usuario: row.profiles?.email || '', url_imagen: row.profiles?.avatar_url ?? undefined, rol: row.role, fecha_union: row.joined_at }));
+  }
 
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al obtener el grupo');
-        }
-    }
+  async verificarInvitacionPorToken(tokenInvitacion: string, authToken: string): Promise<any> { requireToken(authToken); const { data, error } = await supabase.from('group_invites').select('*, groups(id,name,description)').eq('token', tokenInvitacion).single(); throwIfError(error); return { ...mapInvite(data), grupo: data.groups, valida: data.status === 'pendiente' && new Date(data.expires_at) > new Date() }; }
+  async aceptarInvitacionPorToken(tokenInvitacion: string, authToken: string): Promise<any> { requireToken(authToken); const { data, error } = await supabase.rpc('accept_group_invite', { invite_token: tokenInvitacion }); throwIfError(error); return data; }
+  async rechazarInvitacionPorToken(tokenInvitacion: string, authToken: string): Promise<any> { requireToken(authToken); const { data, error } = await supabase.rpc('reject_group_invite', { invite_token: tokenInvitacion }); throwIfError(error); return data; }
+  async invitarMiembroGrupo(idGrupo: string, email: string, token: string): Promise<any> { return this.invitarUsuario(idGrupo, { correo: email }, token); }
 
-    async crearHabitoGrupal(id_grupo: string, habito: HabitoGrupalDTO, token: string): Promise<HabitoRespuestaDTO> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/${id_grupo}/habits`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify(habito)
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al crear el hábito grupal');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al crear el hábito grupal');
-        }
-    }
-
-    async obtenerHabitosGrupales(id_grupo: string, token: string): Promise<HabitoRespuestaDTO[]> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/${id_grupo}/habits`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al obtener los hábitos del grupo');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al obtener los hábitos del grupo');
-        }
-    }
-
-    async invitarUsuario(id_grupo: string, invitacion: InvitacionGrupoDTO, token: string): Promise<InvitacionRespuestaDTO> {
-        try {
-            const requestBody = invitacion;
-            const requestUrl = `${this.apiUrl}/groups/${id_grupo}/invites`;
-
-            const response = await fetch(requestUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify(requestBody)
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                console.error('❌ DAO - Error en respuesta de invitación individual:', error);
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al enviar la invitación');
-            }
-
-            const responseData = await response.json();
-
-            return responseData;
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            console.error('💥 DAO - Error de conexión en invitación individual:', error);
-            throw new DatabaseError('500', 'Error en la conexión al enviar la invitación');
-        }
-    }
-
-    async invitarUsuariosLote(id_grupo: string, invitaciones: { correo: string; rol?: 'miembro' | 'administrador' }[], token: string): Promise<any> {
-        try {
-            const requestBody = { correos: invitaciones };
-            const requestUrl = `${this.apiUrl}/groups/${id_grupo}/invites/batch`;
-
-            const response = await fetch(requestUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify(requestBody)
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                console.error('❌ DAO - Error en respuesta de invitaciones por lote:', error);
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al enviar las invitaciones');
-            }
-
-            const responseData = await response.json();
-
-            return responseData;
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            console.error('💥 DAO - Error de conexión en invitaciones por lote:', error);
-            throw new DatabaseError('500', 'Error en la conexión al enviar las invitaciones');
-        }
-    }
-
-    async obtenerInvitaciones(id_grupo: string, token: string): Promise<InvitacionRespuestaDTO[]> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/${id_grupo}/invites`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al obtener las invitaciones');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al obtener las invitaciones');
-        }
-    }
-
-    async obtenerMisInvitaciones(token: string): Promise<InvitacionRespuestaDTO[]> {
-        try {
-            const response = await fetch(`${this.apiUrl}/invites`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al obtener mis invitaciones');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al obtener mis invitaciones');
-        }
-    }
-
-    async responderInvitacion(id_invitacion: string, aceptar: boolean, token: string): Promise<InvitacionRespuestaDTO> {
-        try {
-            const response = await fetch(`${this.apiUrl}/invites/${id_invitacion}/respond`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ aceptar })
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al responder a la invitación');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al responder a la invitación');
-        }
-    }
-
-    async obtenerMiembrosGrupo(id_grupo: string, token: string): Promise<MiembroGrupoDTO[]> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/${id_grupo}/members`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al obtener los miembros del grupo');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al obtener los miembros del grupo');
-        }
-    }
-
-    // Verifica una invitación usando el token del link
-    async verificarInvitacionPorToken(tokenInvitacion: string, authToken: string): Promise<any> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/invites/verify?token=${tokenInvitacion}`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${authToken}`
-                }
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al verificar la invitación');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al verificar la invitación');
-        }
-    }
-
-    // Acepta una invitación usando el token del link
-    async aceptarInvitacionPorToken(tokenInvitacion: string, authToken: string): Promise<any> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/invites/accept`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${authToken}`
-                },
-                body: JSON.stringify({ token: tokenInvitacion })
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                console.error('Error response:', error);
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al aceptar la invitación');
-            }
-
-            return await response.json();
-        } catch (error) {
-            console.error('Fetch error:', error);
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al aceptar la invitación');
-        }
-    }
-
-    // Rechaza una invitación usando el token del link
-    async rechazarInvitacionPorToken(tokenInvitacion: string, authToken: string): Promise<any> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/invites/reject`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${authToken}`
-                },
-                body: JSON.stringify({ token: tokenInvitacion })
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al rechazar la invitación');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al rechazar la invitación');
-        }
-    }
-
-    // Invita a un usuario a un grupo por email
-    async invitarMiembroGrupo(idGrupo: string, email: string, token: string): Promise<any> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/${idGrupo}/invites`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ correo: email })
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al invitar al miembro');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al invitar al miembro');
-        }
-    }
-
-    // Elimina a un miembro del grupo
-    async eliminarMiembroGrupo(idGrupo: string, idMiembro: string, token: string): Promise<any> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/${idGrupo}/members/${idMiembro}`, {
-                method: 'DELETE',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al eliminar al miembro');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al eliminar al miembro');
-        }
-    }
-
-    // Actualiza la información de un grupo
-    async actualizarGrupo(idGrupo: string, datos: { nombre?: string; descripcion?: string }, token: string): Promise<any> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/${idGrupo}`, {
-                method: 'PATCH',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify(datos)
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al actualizar el grupo');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al actualizar el grupo');
-        }
-    }
-    
-    // Elimina un grupo completamente
-    async eliminarGrupo(idGrupo: string, token: string): Promise<any> {
-        try {
-            const response = await fetch(`${this.apiUrl}/groups/${idGrupo}`, {
-                method: 'DELETE',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-
-            if (!response.ok) {
-                const error = await response.json();
-                throw new DatabaseError(response.status.toString(), error.message || 'Error al eliminar el grupo');
-            }
-
-            return await response.json();
-        } catch (error) {
-            if (error instanceof DatabaseError) {
-                throw error;
-            }
-            throw new DatabaseError('500', 'Error en la conexión al eliminar el grupo');
-        }
-    }
+  async eliminarMiembroGrupo(idGrupo: string, idMiembro: string, token: string): Promise<any> { requireToken(token); const { error } = await supabase.from('group_members').delete().eq('group_id', idGrupo).eq('user_id', idMiembro); throwIfError(error); return { ok: true }; }
+  async actualizarGrupo(idGrupo: string, datos: { nombre?: string; descripcion?: string }, token: string): Promise<any> { requireToken(token); const values: Record<string, string> = {}; if (datos.nombre) values.name = datos.nombre.trim(); if (datos.descripcion !== undefined) values.description = datos.descripcion.trim(); const { data, error } = await supabase.from('groups').update(values).eq('id', idGrupo).select().single(); throwIfError(error); return mapGroup(data); }
+  async eliminarGrupo(idGrupo: string, token: string): Promise<any> { requireToken(token); const { error } = await supabase.from('groups').delete().eq('id', idGrupo); throwIfError(error); return { ok: true }; }
 }

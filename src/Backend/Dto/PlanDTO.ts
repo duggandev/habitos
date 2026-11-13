@@ -4,8 +4,10 @@ export interface PlanDTO {
     nombre: string;
     precio_centavos: number;
     moneda: string;
-    max_habitos: number;
+    max_habitos: number | null;
     permite_grupos: boolean;
+    reportes_avanzados: boolean;
+    acceso_coach: boolean;
 }
 
 export interface SuscripcionDTO {
@@ -16,4 +18,11 @@ export interface SuscripcionDTO {
     es_actual: boolean;
     periodo_inicio: string;
     periodo_fin: string;
+    origen: 'direct' | 'partner' | 'coupon' | 'admin';
+    socio: {
+        id: string;
+        nombre: string;
+        slug: string;
+        logo_url: string | null;
+    } | null;
 }

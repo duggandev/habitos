@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@/Frontend/auth/AuthContext";
 import {
   Gift,
   Crown,
@@ -10,25 +10,26 @@ import {
 import { FeatureDisplay, type Feature } from "./FeatureDisplay";
 import { PlanControl } from "../../../Backend/Controlador/PlanControl";
 import { PlanDTO, SuscripcionDTO } from "../../../Backend/Dto/PlanDTO";
+import { PlanListDTO } from "../../../Backend/Dto/PlanListDTO";
 
 /* ------------------ Tipos y helpers ------------------ */
-type PlanCode = keyof typeof PLAN_UI_CONFIG;
 type Period = "monthly" | "annual";
+type PlanCode = "free" | "premium" | "pro";
 
 interface PlanUIConfig {
   color: "emerald" | "blue" | "purple";
+  name: string;
   desc: string;
   features: (string | Feature)[];
-  precioMensual: number;
-  precioAnual: number;
+  period: Period;
 }
 
-const PLAN_UI_CONFIG: Record<string, PlanUIConfig> = {
-  gratis: {
+const PLAN_UI_CONFIG: Record<PlanCode, PlanUIConfig> = {
+  free: {
     color: "emerald",
+    name: "Free",
     desc: "Para comenzar tu viaje de hábitos.",
-    precioMensual: 0,
-    precioAnual: 0,
+    period: "monthly",
     features: [
       "Seguimiento de hasta 3 hábitos",
       "Estadísticas básicas",
@@ -36,18 +37,16 @@ const PLAN_UI_CONFIG: Record<string, PlanUIConfig> = {
       "Soporte por email",
     ],
   },
-  estandar: {
+  premium: {
     color: "blue",
-    desc: "Lleva tus hábitos al siguiente nivel.",
-    precioMensual: 3,
-    precioAnual: 30,
+    name: "Premium",
+    desc: "Hábitos ilimitados y funciones grupales.",
+    period: "monthly",
     features: [
-      "Seguimiento de hasta 10 hábitos",
+      "Seguimiento ilimitado de hábitos",
       "Estadísticas avanzadas",
-      {
-        text: "Recordatorios personalizados",
-        badge: "Disponible pronto"
-      },
+      "Hábitos grupales",
+      "Coaching IA",
       "Soporte prioritario",
       {
         text: "Exportación de datos",
@@ -55,18 +54,18 @@ const PLAN_UI_CONFIG: Record<string, PlanUIConfig> = {
       },
     ],
   },
-  premium: {
+  pro: {
     color: "purple",
-    desc: "Para equipos y familias.",
-    precioMensual: 5,
-    precioAnual: 50,
+    name: "Pro Anual",
+    desc: "Todas las funciones con facturación anual.",
+    period: "annual",
     features: [
       "Seguimiento ilimitado de hábitos",
-      "Todo lo de Standard",
+      "Estadísticas avanzadas",
       "Hábitos grupales",
-      "Panel de administración",
-      "Soporte 24/7",
       "Coaching IA",
+      "Facturación anual con ahorro",
+      "Soporte prioritario",
     ],
   },
 };
@@ -104,12 +103,12 @@ const Badge = ({ children }: { children: React.ReactNode }) => (
 
 const Beneficios: React.FC = () => {
   const navigate = useNavigate();
-  const [period] = useState<Period>("monthly");
   const [currentSuscripcion, setCurrentSuscripcion] = useState<SuscripcionDTO | null>(null);
+  const [availablePlans, setAvailablePlans] = useState<PlanListDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const planControl = new PlanControl();
+  const planControl = useMemo(() => new PlanControl(), []);
 
   const { getToken } = useAuth();
 
@@ -118,8 +117,12 @@ const Beneficios: React.FC = () => {
       try {
         setLoading(true);
         const token = await getToken();
-        const suscripcion = await planControl.obtenerSuscripcionActual(token);
+        const [suscripcion, plans] = await Promise.all([
+          planControl.obtenerSuscripcionActual(token),
+          planControl.obtenerPlanes(token),
+        ]);
         setCurrentSuscripcion(suscripcion);
+        setAvailablePlans(plans);
         setError(null);
       } catch (err) {
         console.error('Error al cargar suscripción:', err);
@@ -129,7 +132,7 @@ const Beneficios: React.FC = () => {
       }
     };
     cargarSuscripcion();
-  }, [getToken]);
+  }, [getToken, planControl]);
 
   if (loading) {
     return (
@@ -229,28 +232,26 @@ const Beneficios: React.FC = () => {
     );
 
   const serverPlan: PlanDTO = currentSuscripcion.plan;
-  const effectiveCode: PlanCode = 
-    (PLAN_UI_CONFIG[serverPlan.codigo] ? serverPlan.codigo : "free") as PlanCode;
+  const effectiveCode: PlanCode = isPlanCode(serverPlan.codigo) ? serverPlan.codigo : "free";
   const effectiveName = serverPlan.nombre;
   const currentUI = PLAN_UI_CONFIG[effectiveCode];
   const getUpgradeCodes = (code: PlanCode): PlanCode[] =>
-    code === "gratis" ? ["estandar", "premium"] : code === "estandar" ? ["premium"] : [];
+    code === "free" ? ["premium", "pro"] : code === "premium" ? ["pro"] : [];
 
   const upgradeCodes = getUpgradeCodes(effectiveCode);
 
-  const upgrades = upgradeCodes.map((code) => ({
-    code,
-    name: capitalize(code),
-    ui: PLAN_UI_CONFIG[code],
-  }));
+  const upgrades = upgradeCodes.flatMap((code) => {
+    const plan = availablePlans.find((item) => item.codigo === code);
+    return plan ? [{ code, name: plan.nombre, price: plan.precio_centavos / 100, ui: PLAN_UI_CONFIG[code] }] : [];
+  });
 
-  const handleUpgrade = (code: PlanCode) => {
+  const handleUpgrade = (code: PlanCode, name: string, price: number) => {
     const planUI = PLAN_UI_CONFIG[code];
     const planInfo = {
       code,
-      name: capitalize(code),
-      price: period === "annual" ? planUI.precioAnual : planUI.precioMensual,
-      period
+      name,
+      price,
+      period: planUI.period,
     };
     
     // Usar replace: false para mantener la historia de navegación
@@ -280,8 +281,14 @@ const Beneficios: React.FC = () => {
             <div className="inline-flex items-center gap-2">
               <h2 className="text-lg font-semibold">Tu plan actual</h2>
               <Badge>Plan {effectiveName}</Badge>
+              {currentSuscripcion.socio && <Badge>Por {currentSuscripcion.socio.nombre}</Badge>}
             </div>
             <p className="text-gray-400">{currentUI.desc}</p>
+            {currentSuscripcion.socio && (
+              <p className="text-sm font-medium text-amber-300">
+                Beneficio otorgado por {currentSuscripcion.socio.nombre}
+              </p>
+            )}
           </div>
         </div>
 
@@ -302,7 +309,7 @@ const Beneficios: React.FC = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            {upgrades.map(({ code, name, ui }) => (
+            {upgrades.map(({ code, name, price, ui }) => (
               <div key={code} className="rounded-2xl border border-white/10 bg-gray-900/60 p-5">
                 <div className="space-y-4">
                   <div>
@@ -318,14 +325,14 @@ const Beneficios: React.FC = () => {
 
                   <div className="pt-2">
                     <button
-                      onClick={() => handleUpgrade(code)}
+                      onClick={() => handleUpgrade(code, name, price)}
                       className={`w-full rounded-lg px-4 py-2 font-semibold text-white ${
-                        code === "premium"
+                        code === "pro"
                           ? "bg-purple-600 hover:bg-purple-700"
                           : "bg-blue-600 hover:bg-blue-700"
                       }`}
                     >
-                      Actualizar por S/. {period === "annual" ? ui.precioAnual : ui.precioMensual}
+                      Actualizar por S/. {price.toFixed(2)} {ui.period === "annual" ? "al año" : "al mes"}
                     </button>
                   </div>
                 </div>
@@ -348,13 +355,13 @@ const Beneficios: React.FC = () => {
               return (
                 <div key={code} className="space-y-3">
                   <div className="flex items-center gap-2">
-                    {code === "premium" ? (
+                    {code === "pro" ? (
                       <Crown className={`h-5 w-5 ${colors.text}`} />
                     ) : (
                       <Star className={`h-5 w-5 ${colors.text}`} />
                     )}
                     <h5 className={`font-semibold ${colors.text}`}>
-                      {capitalize(code)}
+                      {ui.name}
                     </h5>
                   </div>
                   <div className="space-y-2">
@@ -377,8 +384,8 @@ const Beneficios: React.FC = () => {
   );
 };
 
-function capitalize(code: string) {
-  return code.charAt(0).toUpperCase() + code.slice(1);
+function isPlanCode(code: string): code is PlanCode {
+  return code in PLAN_UI_CONFIG;
 }
 
 export default Beneficios;

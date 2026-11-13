@@ -1,15 +1,17 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { useAuth } from '@clerk/clerk-react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useAuth } from '@/Frontend/auth/AuthContext';
 import { PlanControl } from '../../../Backend/Controlador/PlanControl';
 
-interface Plan {
+export interface Plan {
   id: string;
   codigo: string;
   nombre: string;
   precio_centavos: number;
   moneda: string;
-  max_habitos: number;
+  max_habitos: number | null;
   permite_grupos: boolean;
+  reportes_avanzados: boolean;
+  acceso_coach: boolean;
 }
 
 interface Subscription {
@@ -20,6 +22,13 @@ interface Subscription {
   es_actual: boolean;
   periodo_inicio: string;
   periodo_fin: string;
+  origen: 'direct' | 'partner' | 'coupon' | 'admin';
+  socio: {
+    id: string;
+    nombre: string;
+    slug: string;
+    logo_url: string | null;
+  } | null;
 }
 
 interface SubscriptionContextType {
@@ -46,23 +55,10 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [error, setError] = useState<string | null>(null);
   const getToken = auth.getToken;
 
-  // Don't try to use any auth methods until it's loaded
-  if (!auth.isLoaded) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white dark:bg-gray-900">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-500"></div>
-      </div>
-    );
-  }
-  
-  if (!auth.isLoaded) {
-    return null;
-  }
+  const planControl = useMemo(() => new PlanControl(), []);
 
-  // Función para obtener datos del caché
-  const planControl = new PlanControl();
-
-  const fetchSubscription = async () => {
+  const fetchSubscription = useCallback(async () => {
+    if (!auth.isLoaded || !auth.isSignedIn) return;
     try {
       setIsLoading(true);
       setError(null);
@@ -81,12 +77,20 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [auth.isLoaded, auth.isSignedIn, getToken, planControl]);
 
   // Efecto para cargar los datos iniciales
   useEffect(() => {
-    fetchSubscription();
-  }, []);
+    void fetchSubscription();
+  }, [fetchSubscription]);
+
+  if (!auth.isLoaded) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white dark:bg-gray-900">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-500"></div>
+      </div>
+    );
+  }
 
   return (
     <SubscriptionContext.Provider value={{

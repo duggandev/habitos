@@ -1,5 +1,5 @@
-import { format, isAfter } from 'date-fns';
 import { idbHelper } from '../utils/indexedDBHelper';
+import { calculateNotificationTimes } from '../utils/timezoneUtils';
 
 export enum NotificationType {
   REMINDER = 'reminder',
@@ -13,7 +13,7 @@ export interface NotificationConfig {
   icon: string;
   badge?: string;
   tag: string;
-  data?: any;
+  data?: unknown;
 }
 
 const DAILY_REMINDER_TIMES = [12, 6, 1];
@@ -183,19 +183,11 @@ class NotificationService {
   private async scheduleReminderNotifications(registration: ServiceWorkerRegistration): Promise<void> {
 
     const now = new Date();
+    const reminderTimes = calculateNotificationTimes(this.endHour, this.timezone, DAILY_REMINDER_TIMES);
     
-    const endTimeToday = new Date(now);
-    endTimeToday.setHours(this.endHour, 0, 0, 0);
-    
-    if (isAfter(now, endTimeToday)) {
-      endTimeToday.setDate(endTimeToday.getDate() + 1);
-    }
-    
-    for (const hoursBeforeEnd of DAILY_REMINDER_TIMES) {
-      const reminderTime = new Date(endTimeToday);
-      reminderTime.setHours(reminderTime.getHours() - hoursBeforeEnd);
-      
-      if (isAfter(reminderTime, now)) {
+    for (const [index, hoursBeforeEnd] of DAILY_REMINDER_TIMES.entries()) {
+      const reminderTime = reminderTimes[index];
+      if (reminderTime > now) {
         const tag = `${NotificationType.REMINDER}-${hoursBeforeEnd}`;
         
         localStorage.setItem(`notification-${tag}`, reminderTime.toISOString());
@@ -236,18 +228,9 @@ class NotificationService {
     
     const registration = await navigator.serviceWorker.ready;
     const now = new Date();
-    
-    const endTimeToday = new Date(now);
-    endTimeToday.setHours(this.endHour, 0, 0, 0);
+    const [notificationTime] = calculateNotificationTimes(this.endHour, this.timezone, [12]);
 
-    if (isAfter(now, endTimeToday)) {
-      endTimeToday.setDate(endTimeToday.getDate() + 1);
-    }
-
-    const notificationTime = new Date(endTimeToday);
-    notificationTime.setHours(notificationTime.getHours() - 12);
-
-    if (isAfter(notificationTime, now)) {
+    if (notificationTime > now) {
       const tag = `${NotificationType.STREAK}-${streak}`;
       localStorage.setItem(`notification-${tag}`, notificationTime.toISOString());
       
@@ -318,7 +301,7 @@ class NotificationService {
    */
   public async loadSettings(): Promise<void> {
     try {
-      const settings = await idbHelper.loadNotificationSettings();
+      const settings = await idbHelper.loadNotificationSettings<Record<NotificationType, NotificationConfig>>();
       
       if (settings) {
         this.timezone = settings.timezone;

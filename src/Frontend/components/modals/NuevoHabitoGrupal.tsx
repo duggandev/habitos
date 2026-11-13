@@ -1,6 +1,6 @@
 import React from 'react';
 import { Loader2, Users, PlusCircle, Mail, ArrowLeft, ArrowRight, Check, Edit, Trash2, AlertTriangle } from 'lucide-react';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@/Frontend/auth/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { useHabits } from '../../layouts/state/HabitsContext';
 import { GrupoControl } from '../../../Backend/Controlador/GrupoControl';

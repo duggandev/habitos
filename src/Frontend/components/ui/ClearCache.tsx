@@ -57,24 +57,7 @@ const ClearCache: React.FC = () => {
           }
         }
 
-        // 7. Clear WebSQL (si existe, para compatibilidad)
-        try {
-          if (window.openDatabase) {
-            const dbs = ['_localstorage', '_sessionstorage'];
-            for (const dbName of dbs) {
-              const db = window.openDatabase(dbName, '', '', 0);
-              if (db) {
-                db.transaction((tx) => {
-                  tx.executeSql('DELETE FROM ??', [dbName]);
-                });
-              }
-            }
-          }
-        } catch (e) {
-          // WebSQL no soportado, ignorar
-        }
-
-        // 8. Usar Clear-Site-Data headers vía fetch (si el servidor lo soporta)
+        // 7. Usar Clear-Site-Data headers vía fetch (si el servidor lo soporta)
         try {
           await fetch(window.location.href, {
             method: 'HEAD',
@@ -82,7 +65,7 @@ const ClearCache: React.FC = () => {
               'Clear-Site-Data': '"cache", "cookies", "storage", "executionContexts"'
             }
           });
-        } catch (e) {
+        } catch {
           // Ignorar errores de fetch
         }
 

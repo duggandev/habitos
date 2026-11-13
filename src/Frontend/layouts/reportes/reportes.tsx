@@ -8,6 +8,7 @@ import ActivityHeatmapComponent from "../../components/ui/ActivityHeatmapCompone
 import HabitTrendCard from "../../components/habits/HabitTrendCard";
 import CoachIASection from "../../components/ui/CoachIASection";
 import { useHabitStats } from "../../hooks/useHabitStats";
+import PlanFeatureGate from "../../components/subscription/PlanFeatureGate";
 
 /* ---------- Página Reportes ---------- */
 
@@ -17,7 +18,7 @@ const Reportes: React.FC = () => {
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center gap-2">
         <div className="flex items-center gap-2">
           <BarChart3 className="h-5 w-5 text-blue-400" />
           <h1 className="text-3xl font-extrabold tracking-tight">Reportes</h1>
@@ -149,7 +150,13 @@ const Reportes: React.FC = () => {
       </section>
       {/* Coach con IA - Activo */}
       <section className="space-y-3">
-        <CoachIASection />
+        <PlanFeatureGate
+          capability="canUseCoach"
+          title="Coach IA no incluido"
+          description="El Coach IA está disponible en Premium y Pro Anual."
+        >
+          <CoachIASection />
+        </PlanFeatureGate>
       </section>
     </div>
   );

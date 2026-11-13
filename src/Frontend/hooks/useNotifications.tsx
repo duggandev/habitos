@@ -4,6 +4,8 @@ import { useHabits } from '../layouts/state/HabitsContext';
 import NotificationService, { NotificationType } from '../services/NotificationService';
 import { getNotificationPermission, requestNotificationPermission } from '../../serviceWorkerRegistration';
 
+const notificationService = NotificationService.getInstance();
+
 export const useNotifications = () => {
   const { settings } = useSettings();
   const { habits } = useHabits();
@@ -12,8 +14,6 @@ export const useNotifications = () => {
   const [remindersEnabled, setRemindersEnabled] = useState<boolean>(false);
   const [streakAlertsEnabled, setStreakAlertsEnabled] = useState<boolean>(false);
   
-  const notificationService = NotificationService.getInstance();
-
   useEffect(() => {
     const initializeNotifications = async () => {
       if (permission === 'granted') {

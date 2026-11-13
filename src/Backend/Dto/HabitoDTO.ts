@@ -18,8 +18,8 @@ export interface HabitoRespuestaDTO {
     grupo?: Grupo;
 }
 
-export interface UsuarioClerkDTO {
-    id_clerk: string;
+export interface UsuarioDTO {
+    id_usuario: string;
     correo: string;
     nombre_completo: string;
     url_imagen: string;

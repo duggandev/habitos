@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '@clerk/clerk-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useAuth } from '@/Frontend/auth/AuthContext';
 import { GrupoControl } from '../../../Backend/Controlador/GrupoControl';
 import { Trash2, Send, X, Loader2, CheckCircle, Users } from 'lucide-react';
 import { MiembroGrupoDTO } from '../../../Backend/Dto/GrupoDTO';
@@ -11,7 +11,7 @@ interface GrupoMiembrosManagerProps {
 
 const GrupoMiembrosManager: React.FC<GrupoMiembrosManagerProps> = ({ grupoId, onMembersChanged }) => {
   const { getToken, userId } = useAuth();
-  const grupoControl = new GrupoControl();
+  const grupoControl = useMemo(() => new GrupoControl(), []);
   
   const [miembros, setMiembros] = useState<MiembroGrupoDTO[]>([]);
   const [isLoading, setIsLoading] = useState(true);

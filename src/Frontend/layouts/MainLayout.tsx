@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import DashboardNav, { NavKey } from './barra/barra';
-import {UserButton } from '@clerk/clerk-react';
+import { UserButton } from '@/Frontend/auth/AuthContext';
 import { Search } from 'lucide-react';
 import { useSubscription } from './state/SubscriptionContext';
 import { useSearch } from '../hooks/useSearch';
@@ -28,13 +28,13 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
   const getCurrentNavKey = (): NavKey => {
     const path = location.pathname;
-    // Keep "home" selected when viewing group habit details
-    if (path.includes('/dashboard/grupal/habit/')) return 'home';
+    if (path.includes('/dashboard/grupal')) return 'groups';
     if (path.includes('/dashboard')) return 'dashboard';
     if (path.includes('/reports')) return 'reports';
     if (path.includes('/perks')) return 'perks';
     if (path.includes('/settings')) return 'settings';
     if (path.includes('/billing')) return 'billing';
+    if (path.includes('/admin')) return 'admin';
     return 'home';
   };
 
@@ -44,10 +44,12 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     switch (key) {
       case 'home': navigate('/home'); break;
       case 'dashboard': navigate('/dashboard'); break;
+      case 'groups': navigate('/dashboard/grupal'); break;
       case 'reports': navigate('/reports'); break;
       case 'perks': navigate('/perks'); break;
       case 'billing': navigate('/billing'); break;
       case 'settings': navigate('/settings'); break;
+      case 'admin': navigate('/admin'); break;
     }
   };
 
@@ -62,12 +64,12 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             {subscription && (
               <span 
                 className={`ml-2 rounded-full border px-2 py-0.5 text-xs ${
-                  subscription.plan.codigo === 'premium' 
+                  subscription.plan.codigo !== 'free'
                     ? 'border-purple-400/30 bg-purple-500/10 text-purple-300'
                     : 'border-yellow-400/30 bg-yellow-500/10 text-yellow-300'
                 }`}
               >
-                ★ {subscription.plan.nombre}
+                ★ {subscription.plan.nombre}{subscription.socio ? ` por ${subscription.socio.nombre}` : ''}
               </span>
             )}
           </div>
@@ -123,8 +125,8 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         <div className="px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:space-x-8">
             {/* Sidebar - Fixed position on desktop */}
-            <div className="w-full md:w-80">
-              <div className="hidden md:block md:fixed md:w-80 pt-5 md:pt-20">
+            <div className="w-full md:w-72">
+              <div className="hidden md:block md:fixed md:w-72 pt-5 md:pt-24">
                 <DashboardNav 
                   active={getCurrentNavKey()} 
                   onSelect={handleNavigation} 
@@ -133,7 +135,7 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             </div>
 
             {/* Main Content */}
-            <main className="flex-1 pt-16 md:pt-20 pb-24 md:pb-8">
+            <main className="flex-1 pt-20 pb-24 md:pt-24 md:pb-8">
               <div className="max-w-4xl mb-20 md:mb-0">
                 {children}
               </div>

@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@/Frontend/auth/AuthContext';
 import { Check, X, Loader2, Users, ArrowRight } from 'lucide-react';
 import { GrupoControl } from '../../../Backend/Controlador/GrupoControl';
+import { useSubscription } from '../../layouts/state/SubscriptionContext';
+import { getPlanCapabilities } from '@/lib/planAccess';
 
 interface Invitation {
   id: string;
@@ -34,6 +36,8 @@ const JoinGroupInvitation: React.FC = () => {
   const token = searchParams.get('token');
   const navigate = useNavigate();
   const { getToken } = useAuth();
+  const { subscription, isLoading: isLoadingSubscription } = useSubscription();
+  const canUseGroups = getPlanCapabilities(subscription?.plan).canUseGroups;
   // Crear la instancia de GrupoControl fuera del componente
   // para evitar recreaciones que generen múltiples solicitudes
   const [invitationData, setInvitationData] = useState<InvitationResponse | null>(null);
@@ -84,6 +88,11 @@ const JoinGroupInvitation: React.FC = () => {
   // Handle accept invitation
   const handleAccept = async () => {
     if (!token) return;
+
+    if (!canUseGroups) {
+      setError('Tu plan actual no permite unirte a grupos. Actualiza a Premium o Pro Anual para aceptar la invitación.');
+      return;
+    }
 
     try {
       setIsAccepting(true);
@@ -272,7 +281,7 @@ const JoinGroupInvitation: React.FC = () => {
             
             <button
               onClick={handleAccept}
-              disabled={isAccepting || isRejecting}
+              disabled={isAccepting || isRejecting || isLoadingSubscription || !canUseGroups}
               className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-3 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {isAccepting ? (
@@ -283,6 +292,12 @@ const JoinGroupInvitation: React.FC = () => {
               Aceptar
             </button>
           </div>
+
+          {!isLoadingSubscription && !canUseGroups && (
+            <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 p-3 text-center text-sm text-amber-200">
+              Aceptar invitaciones requiere Premium o Pro Anual. Aún puedes rechazar esta invitación.
+            </div>
+          )}
           
           <div className="pt-4 text-center">
             <button

@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@/Frontend/auth/AuthContext';
 import { GrupoControl } from '../../../Backend/Controlador/GrupoControl';
 import { GrupoRespuestaDTO } from '../../../Backend/Dto/GrupoDTO';
 import { Users, Plus, Loader2, UserPlus } from 'lucide-react';
@@ -12,7 +12,7 @@ interface MisGruposProps {
 const MisGrupos: React.FC<MisGruposProps> = ({ onCreateGroup }) => {
   const navigate = useNavigate();
   const { getToken } = useAuth();
-  const grupoControl = new GrupoControl();
+  const grupoControl = useMemo(() => new GrupoControl(), []);
   
   const [grupos, setGrupos] = useState<GrupoRespuestaDTO[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -56,16 +56,16 @@ const MisGrupos: React.FC<MisGruposProps> = ({ onCreateGroup }) => {
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center p-8">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="mt-2 text-sm text-gray-500">Cargando tus grupos...</p>
+        <Loader2 className="h-8 w-8 animate-spin text-emerald-400" />
+        <p className="mt-2 text-sm text-gray-400">Cargando tus grupos...</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="p-4 bg-red-50 border border-red-200 rounded-md">
-        <p className="text-red-600">{error}</p>
+      <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-4">
+        <p className="text-red-300">{error}</p>
       </div>
     );
   }
@@ -73,13 +73,13 @@ const MisGrupos: React.FC<MisGruposProps> = ({ onCreateGroup }) => {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-          <Users className="h-5 w-5 text-primary" />
+        <h2 className="flex items-center gap-2 text-xl font-bold text-gray-100">
+          <Users className="h-5 w-5 text-emerald-400" />
           Mis Grupos
         </h2>
         <button
           onClick={handleCreateGroup}
-          className="px-3 py-2 bg-primary text-white rounded-md flex items-center gap-1 hover:bg-primary-dark"
+          className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 font-medium text-white transition-colors hover:bg-emerald-700"
         >
           <Plus className="h-4 w-4" />
           <span>Crear Grupo</span>
@@ -87,19 +87,19 @@ const MisGrupos: React.FC<MisGruposProps> = ({ onCreateGroup }) => {
       </div>
 
       {grupos.length === 0 ? (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-8 text-center">
+        <div className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-white/10 bg-gray-900/70 p-8 text-center shadow-sm">
           <div className="flex justify-center mb-4">
-            <div className="p-3 rounded-full bg-primary-light">
-              <UserPlus className="h-8 w-8 text-primary" />
+            <div className="rounded-full bg-emerald-500/10 p-3 ring-1 ring-emerald-500/20">
+              <UserPlus className="h-8 w-8 text-emerald-400" />
             </div>
           </div>
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No tienes grupos aún</h3>
-          <p className="text-sm text-gray-500 mb-6">
+          <h3 className="mb-2 text-lg font-semibold text-gray-100">No tienes grupos aún</h3>
+          <p className="mb-6 text-sm text-gray-400">
             Crea tu primer grupo para comenzar a compartir hábitos con otros.
           </p>
           <button
             onClick={handleCreateGroup}
-            className="px-4 py-2 bg-primary text-white rounded-md hover:bg-primary-dark"
+            className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white transition-colors hover:bg-emerald-700"
           >
             Crear mi primer grupo
           </button>
@@ -110,14 +110,14 @@ const MisGrupos: React.FC<MisGruposProps> = ({ onCreateGroup }) => {
             <div
               key={grupo.id}
               onClick={() => handleViewGroup(grupo.id)}
-              className="bg-white rounded-lg shadow-sm border border-gray-200 p-5 hover:shadow-md transition-shadow cursor-pointer"
+              className="cursor-pointer rounded-xl border border-white/10 bg-gray-900/70 p-5 shadow-sm transition hover:border-emerald-500/30 hover:bg-gray-800/80 hover:shadow-lg"
             >
-              <h3 className="font-medium text-lg text-gray-900">{grupo.nombre}</h3>
+              <h3 className="text-lg font-semibold text-gray-100">{grupo.nombre}</h3>
               {grupo.descripcion && (
-                <p className="text-sm text-gray-500 mt-1 line-clamp-2">{grupo.descripcion}</p>
+                <p className="mt-1 line-clamp-2 text-sm text-gray-400">{grupo.descripcion}</p>
               )}
-              <div className="mt-4 flex justify-between items-center">
-                <span className="text-xs text-gray-400">
+              <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-4">
+                <span className="text-xs text-gray-500">
                   Creado el {new Date(grupo.fecha_creacion).toLocaleDateString()}
                 </span>
                 <button
@@ -125,7 +125,7 @@ const MisGrupos: React.FC<MisGruposProps> = ({ onCreateGroup }) => {
                     e.stopPropagation();
                     handleViewGroup(grupo.id);
                   }}
-                  className="text-primary text-sm hover:underline"
+                  className="text-sm font-medium text-emerald-400 hover:text-emerald-300"
                 >
                   Ver detalles
                 </button>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@/Frontend/auth/AuthContext";
 import {
   CalendarDays,
   BarChart3,
@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Dot
 } from "lucide-react";
+import { getDashboardData, getWeeklyProgressData } from "@/lib/analytics";
 
 interface DashboardData {
   habitos: Array<{
@@ -21,8 +22,9 @@ interface DashboardData {
       mejor: number;
     };
     ultimo_registro: {
-      hora: any;
+      hora: string;
       fecha: string;
+      instante: string;
       estado: string;
       comentario: string;
       dias_desde_ultimo: number;
@@ -132,7 +134,7 @@ const SectionCard: React.FC<React.PropsWithChildren<{ title: string; right?: Rea
 /* ---------- Página Dashboard ---------- */
 
 const Dashboard: React.FC = () => {
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { isLoaded, isSignedIn } = useAuth();
   const [data, setData] = useState<DashboardData | null>(null);
   const [weeklyData, setWeeklyData] = useState<WeeklyProgressData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -142,32 +144,10 @@ const Dashboard: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const habitsPerPage = 4; 
 
-  if (!isLoaded) {
-    return <div className="text-white text-center py-8">Cargando autenticación...</div>;
-  }
-
-  if (!isSignedIn) {
-    return <div className="text-red-500 text-center py-8">Debes iniciar sesión para ver el dashboard</div>;
-  }
-
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
-      const token = await getToken();
-      if (!token) throw new Error('No hay token de autenticación');
-
-      const response = await fetch(`${import.meta.env.VITE_API}/habits/dashboard`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      const dashboardData = await response.json();
-
-      if (!response.ok) {
-        throw new Error('Error al cargar los datos');
-      }
+      const dashboardData = await getDashboardData();
 
       setData(dashboardData);
       setError(null);
@@ -184,21 +164,7 @@ const Dashboard: React.FC = () => {
   const fetchWeeklyProgressData = async () => {
     setWeeklyLoading(true);
     try {
-      const token = await getToken();
-      if (!token) throw new Error('No hay token de autenticación');
-
-      const response = await fetch(`${import.meta.env.VITE_API}/habits/weekly-progress`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      const weeklyProgressData = await response.json();
-
-      if (!response.ok) {
-        throw new Error('Error al cargar el progreso semanal');
-      }
+      const weeklyProgressData = await getWeeklyProgressData();
 
       setWeeklyData(weeklyProgressData);
       setWeeklyError(null);
@@ -210,6 +176,7 @@ const Dashboard: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
     // Check if we need to refresh the habits (e.g., after accepting a group invitation)
     const needsRefresh = sessionStorage.getItem('refreshHabits') === 'true';
     
@@ -231,18 +198,14 @@ const Dashboard: React.FC = () => {
       
       return () => clearInterval(refreshInterval);
     }
-  }, []);
+  }, [isLoaded, isSignedIn]);
 
   const handleRefresh = () => {
     fetchDashboardData();
     fetchWeeklyProgressData();
   };
 
-  const formattedDate = new Date().toLocaleDateString("es-ES", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+  const formattedDate = data?.resumen.fecha_local_usuario.split('-').reverse().join('/') ?? '';
 
   useEffect(() => {
     // Centrar el día actual en el contenedor de progreso semanal
@@ -265,6 +228,14 @@ const Dashboard: React.FC = () => {
     window.addEventListener('resize', centerCurrentDay);
     return () => window.removeEventListener('resize', centerCurrentDay);
   }, [weeklyData]);
+
+  if (!isLoaded) {
+    return <div className="text-white text-center py-8">Cargando autenticación...</div>;
+  }
+
+  if (!isSignedIn) {
+    return <div className="text-red-500 text-center py-8">Debes iniciar sesión para ver el dashboard</div>;
+  }
 
   if (loading || weeklyLoading) {
     return (
@@ -647,10 +618,7 @@ const Dashboard: React.FC = () => {
           {data.habitos
             .filter(habito => habito.registro_hoy.completado)
             .sort((a, b) => {
-              // Convertir las horas a objetos Date para comparar
-              const timeA = new Date(`${a.ultimo_registro.fecha} ${a.ultimo_registro.hora}`);
-              const timeB = new Date(`${b.ultimo_registro.fecha} ${b.ultimo_registro.hora}`);
-              return timeB.getTime() - timeA.getTime(); // Ordenar del más reciente al más antiguo
+              return b.ultimo_registro.instante.localeCompare(a.ultimo_registro.instante);
             })
             .map(habito => (
               <li key={habito.id} className="flex items-center justify-between rounded-lg border border-white/10 bg-gray-800/50 px-3 py-2">

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { BadgeInfo, ArrowLeft, LineChart, Loader2 } from "lucide-react";
 import { HabitType, useHabits } from "../../layouts/state/HabitsContext";
 import { useSubscription } from "../../hooks/useSubscription";
+import { getPlanCapabilities } from "@/lib/planAccess";
 
 const NuevaActividadPage: React.FC = () => {
   const navigate = useNavigate();
@@ -14,13 +15,13 @@ const NuevaActividadPage: React.FC = () => {
   const [error, setError] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(false);
 
-  const total = habits.length;
-  const isPremium = subscription?.plan.codigo === 'premium';
-  const maxHabits = subscription?.plan.max_habitos ?? 5;
-  const percent = isPremium || maxHabits === null 
+  const total = habits.filter((habit) => !habit.es_grupal && !habit.archivado).length;
+  const capabilities = getPlanCapabilities(subscription?.plan);
+  const maxHabits = subscription?.plan.max_habitos;
+  const percent = capabilities.hasUnlimitedHabits || maxHabits === null || maxHabits === undefined
     ? 0 
     : Math.min(100, Math.round((total / maxHabits) * 100));
-  const full = !isPremium && maxHabits !== null && total >= maxHabits;
+  const full = maxHabits !== null && maxHabits !== undefined && total >= maxHabits;
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,7 +43,7 @@ const NuevaActividadPage: React.FC = () => {
         return;
       }
       navigate("/home");
-    } catch (err) {
+    } catch {
       setError("Ocurrió un error al crear el hábito. Por favor intenta de nuevo.");
       setIsLoading(false);
     }
@@ -68,29 +69,29 @@ const NuevaActividadPage: React.FC = () => {
       <form onSubmit={onSubmit} className="rounded-2xl border border-white/10 bg-gray-900/60 p-5 sm:p-6 space-y-6">
         {/* Plan + progreso */}
         <div className={`rounded-xl border p-3 ${
-          isPremium 
+          capabilities.hasUnlimitedHabits
             ? 'border-purple-500/30 bg-purple-500/10' 
             : 'border-blue-500/30 bg-blue-500/10'
         }`}>
           <div className="flex items-center justify-between text-sm">
-            <span className={isPremium ? 'text-purple-200' : 'text-blue-200'}>
-              Hábitos actuales: {total} {isPremium || maxHabits === null ? (
+            <span className={capabilities.hasUnlimitedHabits ? 'text-purple-200' : 'text-blue-200'}>
+              Hábitos personales: {total} {capabilities.hasUnlimitedHabits ? (
                 <span className="text-purple-300">/ ∞</span>
               ) : (
                 `/${maxHabits}`
               )}
             </span>
             <span className={`font-semibold ${
-              isPremium ? 'text-purple-200' : 'text-blue-200'
+              capabilities.hasUnlimitedHabits ? 'text-purple-200' : 'text-blue-200'
             }`}>
               {subscription?.plan.nombre ?? 'Cargando...'}
             </span>
           </div>
-          {(!isPremium && maxHabits !== null) && (
+          {!capabilities.hasUnlimitedHabits && maxHabits !== null && maxHabits !== undefined && (
             <div className="mt-2 h-2 rounded-full bg-blue-900/40 overflow-hidden">
               <div
                 className={`h-full bg-gradient-to-r ${
-                  isPremium
+                  capabilities.hasUnlimitedHabits
                     ? 'from-purple-500 to-pink-400'
                     : 'from-blue-500 to-blue-400'
                 }`}

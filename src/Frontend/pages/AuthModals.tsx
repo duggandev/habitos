@@ -1,7 +1,7 @@
 // components/Auth.tsx
 import React from "react";
 import { X } from "lucide-react";
-import { SignIn, SignUp } from "@clerk/clerk-react";
+import { SignIn, SignUp } from "@/Frontend/auth/AuthContext";
 
 interface AuthProps {
   mode: "signIn" | "signUp";
@@ -21,7 +21,7 @@ export const Auth: React.FC<AuthProps> = ({
 
       {/* contenedor del modal */}
       <div className="relative w-full max-w-md">
-        {/* Clerk dibuja la card dentro de aquí */}
+        {/* El formulario de Supabase se renderiza dentro de este contenedor. */}
         <div className="relative">
           <button
             onClick={onClose}

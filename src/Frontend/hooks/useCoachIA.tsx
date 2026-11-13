@@ -1,210 +1,49 @@
-import { useState, useEffect } from "react";
-import { useAuth } from "@clerk/clerk-react";
+import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '@/Frontend/auth/AuthContext';
+import { getHabitStatsData } from '@/lib/analytics';
+import { requireUserId, supabase, throwIfError } from '@/lib/supabase';
+import { habitDateKey, normalizeTimeSettings } from '@/lib/userTime';
 
-export interface Consejo {
-  id: string;
-  tipo: "motivacion" | "mejora_habito" | "reto" | "celebracion" | "felicitacion" | "ruptura_racha";
-  titulo: string;
-  contenido: string;
-  leido: boolean;
-  generado_en: string;
-}
+export interface Consejo { id: string; tipo: 'motivacion' | 'mejora_habito' | 'reto' | 'celebracion' | 'felicitacion' | 'ruptura_racha'; titulo: string; contenido: string; leido: boolean; generado_en: string }
+type AccionInteraccion = 'visto' | 'archivado' | 'seguido' | 'ignorado';
+type AdviceRow = { id: string; category: Consejo['tipo'] | null; title: string; content: string; helpful: boolean | null; created_at: string };
 
-export interface ConsejoDiarioResponse {
-  success: boolean;
-  data?: {
-    consejos: Consejo[];
-    total_consejos: number;
-    fecha: string;
-  };
-  message?: string;
-}
-
-export interface InteraccionResponse {
-  success: boolean;
-  message: string;
-}
-
-export interface ActualizarConsejoResponse {
-  success: boolean;
-  data?: {
-    consejos: Consejo[];
-    total_consejos: number;
-    fecha: string;
-    actualizado: boolean;
-  };
-  message?: string;
-}
-
-type AccionInteraccion = "visto" | "archivado" | "seguido" | "ignorado";
+const mapAdvice = (row: AdviceRow): Consejo => ({ id: row.id, tipo: row.category || 'motivacion', titulo: row.title, contenido: row.content, leido: Boolean(row.helpful), generado_en: row.created_at });
 
 export const useCoachIA = () => {
-  const { getToken } = useAuth();
-  const [consejos, setConsejos] = useState<Consejo[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [fecha, setFecha] = useState<string>("");
+  const { getToken } = useAuth(); const [consejos, setConsejos] = useState<Consejo[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState<string | null>(null); const [fecha, setFecha] = useState('');
 
-  const apiUrl = import.meta.env.VITE_API || "http://127.0.0.1:5000/api";
-
-  useEffect(() => {
-    fetchConsejoDiario();
+  const fetchConsejoDiario = useCallback(async (force = false) => {
+    setLoading(true); setError(null);
+    try {
+      const token = await getToken(); if (!token) throw new Error('No hay sesión'); const userId = await requireUserId();
+      const profile = await supabase.from('profiles').select('timezone,day_cutoff_hour').eq('id', userId).single(); throwIfError(profile.error);
+      const today = habitDateKey(new Date(), normalizeTimeSettings(profile.data?.timezone, profile.data?.day_cutoff_hour));
+      if (force) await supabase.from('coach_advice').delete().eq('user_id', userId).eq('advice_date', today);
+      const currentAdvice = await supabase.from('coach_advice').select('*').eq('user_id', userId).eq('advice_date', today);
+      throwIfError(currentAdvice.error);
+      let data = currentAdvice.data;
+      if (!data?.length) {
+        const stats = await getHabitStatsData(); const active = stats.resumen_general.habitos_activos_con_racha; const total = stats.resumen_general.total_habitos;
+        const content = total === 0 ? 'Comienza con un hábito pequeño que puedas repetir hoy. La constancia importa más que la intensidad.' : active > 0 ? `Tienes ${active} hábito${active === 1 ? '' : 's'} con una racha activa. Protege ese progreso completando hoy una acción breve.` : 'El progreso se reinicia con una sola acción. Elige hoy el hábito más sencillo y vuelve a empezar.';
+        const advice = { user_id: userId, advice_date: today, title: active > 0 ? 'Mantén tu impulso' : 'Un paso hoy', content, category: active > 0 ? 'felicitacion' : 'motivacion' };
+        const inserted = await supabase.from('coach_advice').upsert(advice, { onConflict: 'user_id,advice_date', ignoreDuplicates: true }).select();
+        throwIfError(inserted.error);
+        if (inserted.data?.length) {
+          data = inserted.data;
+        } else {
+          const existing = await supabase.from('coach_advice').select('*').eq('user_id', userId).eq('advice_date', today);
+          throwIfError(existing.error);
+          data = existing.data;
+        }
+      }
+      setConsejos((data ?? []).map(mapAdvice)); setFecha(today);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Error al generar el consejo'); }
+    finally { setLoading(false); }
   }, [getToken]);
 
-  const fetchConsejoDiario = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const token = await getToken();
+  useEffect(() => { void fetchConsejoDiario(); }, [fetchConsejoDiario]);
 
-      if (!token) {
-        throw new Error("No se pudo obtener el token de autenticación");
-      }
-
-      const response = await fetch(`${apiUrl}/ia-coach/consejo-diario`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          throw new Error("No autorizado. Por favor, inicia sesión nuevamente.");
-        }
-        throw new Error("Error al obtener los consejos del día");
-      }
-
-      const result: ConsejoDiarioResponse = await response.json();
-
-      if (result.success && result.data) {
-        setConsejos(result.data.consejos);
-        setFecha(result.data.fecha);
-      } else {
-        throw new Error(result.message || "Error desconocido al obtener consejos");
-      }
-    } catch (err) {
-      const mensajeError =
-        err instanceof Error ? err.message : "Error desconocido al obtener consejos";
-      setError(mensajeError);
-      console.error("Error en fetchConsejoDiario:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const registrarInteraccion = async (
-    idConsejo: string,
-    accion: AccionInteraccion
-  ): Promise<boolean> => {
-    try {
-      const token = await getToken();
-
-      if (!token) {
-        throw new Error("No se pudo obtener el token de autenticación");
-      }
-
-      const response = await fetch(`${apiUrl}/ia-coach/interaccion`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          id_consejo: idConsejo,
-          accion,
-        }),
-      });
-
-      if (!response.ok) {
-        if (response.status === 400) {
-          throw new Error("Parámetros inválidos para registrar la interacción");
-        }
-        throw new Error("Error al registrar la interacción");
-      }
-
-      const result: InteraccionResponse = await response.json();
-
-      if (result.success) {
-        // Actualizar localmente el estado del consejo si es necesario
-        if (accion === "visto") {
-          setConsejos((prevConsejos) =>
-            prevConsejos.map((c) =>
-              c.id === idConsejo ? { ...c, leido: true } : c
-            )
-          );
-        }
-        return true;
-      } else {
-        throw new Error(result.message || "Error al registrar la interacción");
-      }
-    } catch (err) {
-      console.error("Error en registrarInteraccion:", err);
-      return false;
-    }
-  };
-
-  const recargarConsejos = async () => {
-    await fetchConsejoDiario();
-  };
-
-  const actualizarConsejos = async (): Promise<boolean> => {
-    try {
-      setLoading(true);
-      setError(null);
-      const token = await getToken();
-
-      if (!token) {
-        throw new Error("No se pudo obtener el token de autenticación");
-      }
-
-      const response = await fetch(`${apiUrl}/ia-coach/actualizar-consejo`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          throw new Error("No autorizado. Por favor, inicia sesión nuevamente.");
-        } else if (response.status === 400) {
-          throw new Error("Error de validación al actualizar los consejos");
-        } else if (response.status === 500) {
-          throw new Error("Error del servidor al generar los nuevos consejos");
-        }
-        throw new Error("Error al actualizar los consejos");
-      }
-
-      const result: ActualizarConsejoResponse = await response.json();
-
-      if (result.success && result.data) {
-        setConsejos(result.data.consejos);
-        setFecha(result.data.fecha);
-        return true;
-      } else {
-        throw new Error(result.message || "Error desconocido al actualizar consejos");
-      }
-    } catch (err) {
-      const mensajeError =
-        err instanceof Error ? err.message : "Error desconocido al actualizar consejos";
-      setError(mensajeError);
-      console.error("Error en actualizarConsejos:", err);
-      return false;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return {
-    consejos,
-    loading,
-    error,
-    fecha,
-    registrarInteraccion,
-    recargarConsejos,
-    actualizarConsejos,
-  };
+  const registrarInteraccion = async (idConsejo: string, accion: AccionInteraccion) => { const { error: updateError } = await supabase.from('coach_advice').update({ helpful: accion === 'seguido' ? true : accion === 'ignorado' ? false : null }).eq('id', idConsejo); if (updateError) return false; if (accion === 'visto') setConsejos((items) => items.map((item) => item.id === idConsejo ? { ...item, leido: true } : item)); return true; };
+  return { consejos, loading, error, fecha, registrarInteraccion, recargarConsejos: () => fetchConsejoDiario(), actualizarConsejos: async () => { await fetchConsejoDiario(true); return true; } };
 };

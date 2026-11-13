@@ -1,6 +1,6 @@
 // src/Frontend/layouts/state/HabitsContext.tsx
-import React, { createContext, useContext, useEffect, useState } from "react";
-import { useAuth } from "@clerk/clerk-react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/Frontend/auth/AuthContext";
 import { HabitoControl } from "../../../Backend/Controlador/HabitoControl";
 import { useSubscription } from "./SubscriptionContext";
 import NotificationService, { NotificationType } from "../../services/NotificationService";
@@ -72,14 +72,10 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activities] = useState<Activity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const habitoControl = new HabitoControl();
+  const habitoControl = useMemo(() => new HabitoControl(), []);
   const { subscription } = useSubscription();
 
-  useEffect(() => {
-    refetchHabits();
-  }, []); 
-
-  const refetchHabits = async () => {
+  const refetchHabits = useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
@@ -129,15 +125,32 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [getToken, habitoControl]);
+
+  useEffect(() => {
+    void refetchHabits();
+  }, [refetchHabits]);
 
   const addHabit: Ctx["addHabit"] = async (titulo, tipo) => {
+    const maxHabits = subscription?.plan.max_habitos;
+    const personalHabitCount = habits.filter((habit) => !habit.es_grupal && !habit.archivado).length;
+    if (maxHabits !== null && maxHabits !== undefined && personalHabitCount >= maxHabits) {
+      return { ok: false, reason: "limit" };
+    }
+
     const token = await getToken();
     if (!token) {
       throw new Error('No hay token de autenticación. Por favor, inicia sesión nuevamente.');
     }
     
-    await habitoControl.crearHabito({ titulo, tipo }, token);
+    try {
+      await habitoControl.crearHabito({ titulo, tipo }, token);
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('límite de hábitos')) {
+        return { ok: false, reason: "limit" };
+      }
+      throw err;
+    }
     await refetchHabits();
     
     return { ok: true };

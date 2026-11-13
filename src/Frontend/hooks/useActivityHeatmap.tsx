@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@/Frontend/auth/AuthContext";
+import { getHeatmapData } from "@/lib/analytics";
 
 interface Day {
   date: string;
@@ -41,21 +42,8 @@ export const useActivityHeatmap = () => {
     const fetchHeatmapData = async () => {
       try {
         setLoading(true);
-        const token = await getToken();
-        const apiUrl = import.meta.env.VITE_API || "http://127.0.0.1:5000/api/v1";
-        
-        const response = await fetch(`${apiUrl}/users/me/activity-heatmap`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error(`Error: ${response.status}`);
-        }
-
-        const result = await response.json();
+        await getToken();
+        const result = await getHeatmapData();
         setData(result);
         setError(null);
       } catch (err) {

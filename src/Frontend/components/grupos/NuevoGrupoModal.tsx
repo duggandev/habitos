@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@/Frontend/auth/AuthContext';
 import { GrupoControl } from '../../../Backend/Controlador/GrupoControl';
 import { X, Loader2, Check } from 'lucide-react';
 
@@ -66,13 +66,13 @@ const NuevoGrupoModal: React.FC<NuevoGrupoModalProps> = ({ isOpen, onClose, onSu
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-auto bg-black bg-opacity-50 flex items-center justify-center">
-      <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
-        <div className="flex justify-between items-center p-4 border-b border-gray-200">
-          <h2 className="text-lg font-medium text-gray-900">Crear Nuevo Grupo</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-auto bg-black/70 p-4 backdrop-blur-sm">
+      <div className="mx-4 w-full max-w-md rounded-xl border border-white/10 bg-gray-900 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/10 p-4">
+          <h2 className="text-lg font-semibold text-gray-100">Crear Nuevo Grupo</h2>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-500 focus:outline-none"
+            className="rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-800 hover:text-white focus:outline-none"
           >
             <X className="h-5 w-5" />
           </button>
@@ -80,16 +80,16 @@ const NuevoGrupoModal: React.FC<NuevoGrupoModalProps> = ({ isOpen, onClose, onSu
         
         {success ? (
           <div className="p-6 text-center">
-            <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-green-100 mb-4">
-              <Check className="h-6 w-6 text-green-600" />
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 ring-1 ring-emerald-500/30">
+              <Check className="h-6 w-6 text-emerald-400" />
             </div>
-            <h3 className="text-lg font-medium text-gray-900 mb-2">¡Grupo creado con éxito!</h3>
-            <p className="text-sm text-gray-500 mb-5">
+            <h3 className="mb-2 text-lg font-semibold text-gray-100">¡Grupo creado con éxito!</h3>
+            <p className="mb-5 text-sm text-gray-400">
               Tu nuevo grupo ha sido creado correctamente.
             </p>
             <button
               onClick={onClose}
-              className="w-full px-4 py-2 bg-primary text-white rounded-md hover:bg-primary-dark"
+              className="w-full rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700"
             >
               Cerrar
             </button>
@@ -97,7 +97,7 @@ const NuevoGrupoModal: React.FC<NuevoGrupoModalProps> = ({ isOpen, onClose, onSu
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-4">
             <div>
-              <label htmlFor="nombre" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="nombre" className="mb-1 block text-sm font-medium text-gray-300">
                 Nombre del grupo *
               </label>
               <input
@@ -105,7 +105,7 @@ const NuevoGrupoModal: React.FC<NuevoGrupoModalProps> = ({ isOpen, onClose, onSu
                 id="nombre"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
+                className="w-full rounded-lg border border-white/10 bg-gray-800 px-3 py-2 text-gray-100 placeholder:text-gray-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 placeholder="Ej: Amigos del gimnasio"
                 required
                 maxLength={50}
@@ -113,7 +113,7 @@ const NuevoGrupoModal: React.FC<NuevoGrupoModalProps> = ({ isOpen, onClose, onSu
             </div>
             
             <div>
-              <label htmlFor="descripcion" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="descripcion" className="mb-1 block text-sm font-medium text-gray-300">
                 Descripción (opcional)
               </label>
               <textarea
@@ -121,7 +121,7 @@ const NuevoGrupoModal: React.FC<NuevoGrupoModalProps> = ({ isOpen, onClose, onSu
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
                 rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
+                className="w-full resize-none rounded-lg border border-white/10 bg-gray-800 px-3 py-2 text-gray-100 placeholder:text-gray-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 placeholder="Una breve descripción del propósito del grupo"
                 maxLength={200}
               />
@@ -131,8 +131,8 @@ const NuevoGrupoModal: React.FC<NuevoGrupoModalProps> = ({ isOpen, onClose, onSu
             </div>
             
             {error && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-md">
-                <p className="text-sm text-red-600">{error}</p>
+              <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-3">
+                <p className="text-sm text-red-300">{error}</p>
               </div>
             )}
             
@@ -140,14 +140,14 @@ const NuevoGrupoModal: React.FC<NuevoGrupoModalProps> = ({ isOpen, onClose, onSu
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                className="rounded-lg border border-white/10 bg-gray-800 px-4 py-2 text-gray-300 transition-colors hover:bg-gray-700 hover:text-white"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={isLoading || !nombre.trim()}
-                className="px-4 py-2 bg-primary text-white rounded-md hover:bg-primary-dark focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                className="flex items-center gap-1 rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white transition-colors hover:bg-emerald-700 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isLoading ? (
                   <>

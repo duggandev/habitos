@@ -1,7 +1,7 @@
 // components/Auth.tsx
 import React from "react";
 import { X } from "lucide-react";
-import { SignIn, SignUp } from "@clerk/clerk-react";
+import { SignIn, SignUp } from "@/Frontend/auth/AuthContext";
 
 interface AuthProps {
   mode: "signIn" | "signUp";
