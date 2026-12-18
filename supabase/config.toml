@@ -1,0 +1,5 @@
+project_id = "habitos"
+
+[functions.ai-assistant]
+verify_jwt = true
+

@@ -10,7 +10,8 @@ const getActivityColor = (value: string | number): string => {
   if (numValue === 0) return "bg-gray-700/40";
   if (numValue === 1) return "bg-green-900/60";
   if (numValue === 2) return "bg-green-700/80";
-  if (numValue >= 3) return "bg-green-500/90";
+  if (numValue <= 4) return "bg-green-500/90";
+  if (numValue >= 5) return "bg-green-400";
 
   return "bg-gray-700/40";
 };
@@ -26,24 +27,31 @@ const ActivityHeatmapComponent: React.FC<{ hideLoadingState?: boolean }> = ({ hi
   const { data, loading, error } = useActivityHeatmap();
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
 
-  // Hacer scroll a la derecha cuando los datos se cargan
   React.useEffect(() => {
     if (scrollContainerRef.current && data?.heatmap && !loading) {
-      setTimeout(() => {
-        if (scrollContainerRef.current) {
-          scrollContainerRef.current.scrollLeft = scrollContainerRef.current.scrollWidth;
-        }
-      }, 100);
+      scrollContainerRef.current.scrollLeft = scrollContainerRef.current.scrollWidth;
     }
   }, [data, loading]);
 
-  const { weeks } = useMemo(() => {
-    if (!data?.heatmap) return { weeks: [] };
+  const { weeks, monthLabels } = useMemo(() => {
+    if (!data?.heatmap) return { weeks: [], monthLabels: [] };
 
     const allWeeks = data.heatmap;
+    let previousMonth = "";
+    const labels = allWeeks.flatMap((week, index) => {
+      const firstVisibleDay = week.days.find((day) => day.in_range);
+      if (!firstVisibleDay) return [];
+      const date = new Date(`${firstVisibleDay.date}T00:00:00Z`);
+      const monthKey = `${date.getUTCFullYear()}-${date.getUTCMonth()}`;
+      if (monthKey === previousMonth) return [];
+      previousMonth = monthKey;
+      const rawLabel = date.toLocaleString("es-ES", { month: "short", timeZone: "UTC" }).replace(".", "");
+      return [{ index, label: rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1) }];
+    });
 
     return {
       weeks: allWeeks,
+      monthLabels: labels,
     };
   }, [data]);
 
@@ -82,48 +90,58 @@ const ActivityHeatmapComponent: React.FC<{ hideLoadingState?: boolean }> = ({ hi
       )}
 
       {/* Heatmap - Estilo GitHub */}
-      <div 
+      <div
         ref={scrollContainerRef}
         className="overflow-x-auto rounded-lg border border-white/10 bg-gray-950/40 p-4"
       >
-        <div className="inline-block min-w-full">
+        <div className="mx-auto w-max">
+          <div className="mb-4 flex items-center justify-between gap-8 text-xs">
+            <span className="font-medium text-gray-300">
+              {data?.estadisticas.total_exitos} éxitos en los últimos 12 meses
+            </span>
+            {data?.rango_fechas && (
+              <span className="text-gray-500">
+                {data.rango_fechas.inicio} — {data.rango_fechas.fin}
+              </span>
+            )}
+          </div>
+
           {/* Encabezados de meses */}
-          <div className="mb-3 flex pl-8 text-[10px] font-medium text-gray-500">
-            {weeks.map((week, idx) => {
-              const firstDay = week.days[0];
-              const date = new Date(firstDay.date);
-              const isFirstWeekOfMonth = idx === 0 || new Date(weeks[idx - 1].days[0].date).getMonth() !== date.getMonth();
-
-              if (!isFirstWeekOfMonth) return null;
-
-              return (
-                <span key={`month-${week.week_index}`} className="mr-10">
-                  {date.toLocaleString("en-US", { month: "short" })}
-                </span>
-              );
-            })}
+          <div className="mb-2 ml-10 grid h-4 gap-[3px] text-[11px] font-medium text-gray-400"
+            style={{ gridTemplateColumns: `repeat(${weeks.length}, 0.75rem)` }}>
+            {monthLabels.map(({ index, label }) => (
+              <span key={`${label}-${index}`} className="whitespace-nowrap" style={{ gridColumnStart: index + 1 }}>
+                {label}
+              </span>
+            ))}
           </div>
 
           {/* Grid de actividad */}
-          <div className="flex gap-1">
+          <div className="flex gap-2">
             {/* Días de semana */}
-            <div className="flex flex-col justify-between">
-              {[0, 2, 4].map((dayIdx) => (
-                <div key={`day-${dayIdx}`} className="h-3 text-[10px] font-medium text-gray-500">
-                  {DAYS_OF_WEEK[dayIdx]}
+            <div className="grid w-8 shrink-0 grid-rows-7 gap-[3px]">
+              {DAYS_OF_WEEK.map((day, dayIdx) => (
+                <div key={day} className="flex h-3 items-center text-[10px] font-medium text-gray-500">
+                  {dayIdx === 1 || dayIdx === 3 || dayIdx === 5 ? day : ""}
                 </div>
               ))}
             </div>
 
             {/* Semanas y días */}
-            <div className="flex gap-0.5">
+            <div className="flex gap-[3px]">
               {weeks.map((week) => (
-                <div key={week.week_index} className="flex flex-col gap-0.5">
+                <div key={week.week_index} className="flex flex-col gap-[3px]">
                   {week.days.map((day) => (
                     <div
                       key={day.date}
-                      className={`h-3 w-3 rounded-[2px] transition-all hover:ring-1 hover:ring-blue-300 ${getActivityColor(day.value)} cursor-pointer`}
-                      title={`${day.date}: ${day.value} actividad${parseInt(day.value, 10) !== 1 ? "s" : ""}`}
+                      className={`h-3 w-3 rounded-[2px] transition-all ${
+                        day.in_range
+                          ? `${getActivityColor(day.value)} cursor-pointer hover:ring-1 hover:ring-blue-300`
+                          : "invisible"
+                      }`}
+                      title={day.in_range
+                        ? `${day.date}: ${day.value} éxito${parseInt(day.value, 10) !== 1 ? "s" : ""}`
+                        : undefined}
                     />
                   ))}
                 </div>
@@ -132,25 +150,19 @@ const ActivityHeatmapComponent: React.FC<{ hideLoadingState?: boolean }> = ({ hi
           </div>
 
           {/* Leyenda */}
-          <div className="mt-4 flex items-center gap-2 pl-8 text-[10px]">
-            <span className="text-gray-500">Less</span>
+          <div className="mt-4 flex items-center justify-end gap-2 text-[10px]">
+            <span className="text-gray-500">Menos</span>
             <div className="flex gap-0.5">
               <div className="h-2 w-2 rounded-[2px] bg-gray-700/40" />
               <div className="h-2 w-2 rounded-[2px] bg-green-900/60" />
               <div className="h-2 w-2 rounded-[2px] bg-green-700/80" />
               <div className="h-2 w-2 rounded-[2px] bg-green-500/90" />
+              <div className="h-2 w-2 rounded-[2px] bg-green-400" />
             </div>
-            <span className="text-gray-500">More</span>
+            <span className="text-gray-500">Más</span>
           </div>
         </div>
       </div>
-
-      {/* Rango de fechas */}
-      {data?.rango_fechas && (
-        <div className="text-center text-xs text-gray-500">
-          {data.rango_fechas.inicio} — {data.rango_fechas.fin}
-        </div>
-      )}
     </div>
   );
 };

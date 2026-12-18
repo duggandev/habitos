@@ -514,10 +514,12 @@ const Inicio: React.FC = () => {
       if (!token) throw new Error('No hay token de autenticación');
 
       const goal = iaInput.trim();
-      const suggestions: IASuggestions = {
-        hacer: [`Dedicar 10 minutos a ${goal}`, `Preparar con anticipación una acción para ${goal}`, `Registrar diariamente mi avance en ${goal}`],
-        dejar: [`Evitar distracciones mientras trabajo en ${goal}`, `Dejar de posponer mi siguiente paso para ${goal}`],
-      };
+      const { data, error } = await supabase.functions.invoke('ai-assistant', {
+        body: { action: 'habit_suggestions', goal },
+      });
+      if (error) throw error;
+      if (!data?.hacer || !data?.dejar) throw new Error(data?.error || 'La IA no devolvió sugerencias');
+      const suggestions = data as IASuggestions;
       setIaSuggestions(suggestions);
       setSelectedHabits({ hacer: new Array(suggestions.hacer.length).fill(false), dejar: new Array(suggestions.dejar.length).fill(false) });
     } catch (err) {

@@ -144,7 +144,46 @@ export async function getWeeklyProgressData() {
 }
 
 export async function getHeatmapData() {
-  const { habits, settings } = await load(); const end = habitDateKey(new Date(), settings); const start = addDaysToDateKey(end, -83); const byDate = new Map<string, number>(); habits.flatMap((h) => h.habit_entries).filter((e) => e.status === 'exito').forEach((e) => byDate.set(e.entry_date, (byDate.get(e.entry_date) ?? 0) + 1));
-  const weeks = Array.from({ length: 12 }, (_, weekIndex) => ({ week_index: weekIndex, days: Array.from({ length: 7 }, (_, dayIndex) => { const key = addDaysToDateKey(start, weekIndex * 7 + dayIndex); const dayOfWeek = new Date(`${key}T00:00:00Z`).getUTCDay(); return { date: key, day_of_week: dayOfWeek, value: String(byDate.get(key) ?? 0) }; }) })); const valuesInRange = [...byDate.entries()].filter(([key]) => key >= start && key <= end); const total = valuesInRange.reduce((sum, [, value]) => sum + value, 0); const active = valuesInRange.filter(([, value]) => value > 0).length; const best = valuesInRange.sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
-  return { estadisticas: { dias_con_actividad: active, mejor_dia: best, porcentaje_actividad: Math.round(active / 84 * 100), promedio_diario: (total / 84).toFixed(1), total_dias: 84, total_exitos: String(total) }, heatmap: weeks, periodo_semanas: 12, rango_fechas: { inicio: start, fin: end } };
+  const { habits, settings } = await load();
+  const end = habitDateKey(new Date(), settings);
+  const start = addDaysToDateKey(end, -364);
+  const startDayOfWeek = new Date(`${start}T00:00:00Z`).getUTCDay();
+  const gridStart = addDaysToDateKey(start, -startDayOfWeek);
+  const byDate = new Map<string, number>();
+  habits.flatMap((h) => h.habit_entries).filter((e) => e.status === 'exito').forEach((e) => {
+    byDate.set(e.entry_date, (byDate.get(e.entry_date) ?? 0) + 1);
+  });
+
+  const weeks = Array.from({ length: 53 }, (_, weekIndex) => ({
+    week_index: weekIndex,
+    days: Array.from({ length: 7 }, (_, dayIndex) => {
+      const key = addDaysToDateKey(gridStart, weekIndex * 7 + dayIndex);
+      const inRange = key >= start && key <= end;
+      return {
+        date: key,
+        day_of_week: dayIndex,
+        value: String(inRange ? byDate.get(key) ?? 0 : 0),
+        in_range: inRange,
+      };
+    }),
+  }));
+  const valuesInRange = [...byDate.entries()].filter(([key]) => key >= start && key <= end);
+  const total = valuesInRange.reduce((sum, [, value]) => sum + value, 0);
+  const active = valuesInRange.filter(([, value]) => value > 0).length;
+  const bestDate = [...valuesInRange].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const bestDay = bestDate ? String(new Date(`${bestDate}T00:00:00Z`).getUTCDay()) : '';
+
+  return {
+    estadisticas: {
+      dias_con_actividad: active,
+      mejor_dia: bestDay,
+      porcentaje_actividad: active / 365,
+      promedio_diario: (total / 365).toFixed(1),
+      total_dias: 365,
+      total_exitos: String(total),
+    },
+    heatmap: weeks,
+    periodo_semanas: 53,
+    rango_fechas: { inicio: start, fin: end },
+  };
 }

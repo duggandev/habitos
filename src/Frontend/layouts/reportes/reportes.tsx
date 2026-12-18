@@ -32,7 +32,7 @@ const Reportes: React.FC = () => {
           <h2 className="text-xl font-semibold text-white">Mapa de Actividad</h2>
         </div>
         {loading ? (
-          <div className="rounded-2xl border border-white/10 bg-gray-900/60 p-6">
+          <div>
             <div className="space-y-4">
               {[...Array(7)].map((_, i) => (
                 <div key={i} className="flex items-center gap-2">
@@ -47,8 +47,8 @@ const Reportes: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="rounded-2xl border border-white/10 bg-gray-900/60 p-6 overflow-x-auto" style={{ direction: 'rtl' }}>
-            <div style={{ direction: 'ltr' }}>
+          <div>
+            <div>
               <ActivityHeatmapComponent hideLoadingState={true} />
             </div>
           </div>

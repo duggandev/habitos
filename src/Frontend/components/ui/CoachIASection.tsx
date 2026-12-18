@@ -1,10 +1,13 @@
 import React from "react";
-import { Lightbulb, RotateCw, AlertCircle, Zap } from "lucide-react";
+import { Lightbulb, RotateCw, AlertCircle, Zap, ChevronLeft, ChevronRight } from "lucide-react";
 import ConsejoCard from "./ConsejoCard";
 import { useCoachIA } from "../../hooks/useCoachIA";
 
 const CoachIASection: React.FC = () => {
-  const { consejos, loading, error, fecha, registrarInteraccion, recargarConsejos, actualizarConsejos } =
+  const {
+    consejos, loading, error, fecha, periodo, registrarInteraccion,
+    verConsejosHoy, verConsejosAyer, recargarConsejos, actualizarConsejos,
+  } =
     useCoachIA();
   const [actualizando, setActualizando] = React.useState(false);
 
@@ -52,7 +55,7 @@ const CoachIASection: React.FC = () => {
       </div>
 
       {/* Botones de Acción */}
-      <div className="grid grid-cols-2 gap-2">
+      {periodo === "today" && <div className="grid grid-cols-2 gap-2">
         <button
           onClick={handleActualizarConsejos}
           disabled={loading || actualizando}
@@ -60,19 +63,19 @@ const CoachIASection: React.FC = () => {
           title="Generar nuevos consejos"
         >
           <Zap className={`h-4 w-4 ${actualizando ? "animate-pulse" : ""}`} />
-          {actualizando ? "Generando..." : "Nuevo Consejo"}
+          {actualizando ? "Generando..." : "Nuevos consejos"}
         </button>
 
         <button
           onClick={recargarConsejos}
           disabled={loading || actualizando}
           className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 text-sm font-semibold text-white transition-colors"
-          title="Recargar consejos"
+          title="Generar y agregar 3 consejos nuevos"
         >
           <RotateCw className={`h-4 w-4 ${loading || actualizando ? "animate-spin" : ""}`} />
           {loading || actualizando ? "Cargando..." : "Recargar"}
         </button>
-      </div>
+      </div>}
 
       {/* Estado de carga - Skeleton */}
       {loading && !error && <SkeletonLoader />}
@@ -92,14 +95,20 @@ const CoachIASection: React.FC = () => {
       {!loading && !error && consejos.length === 0 && (
         <div className="rounded-2xl border border-white/10 bg-gray-900/60 p-8 text-center">
           <Zap className="h-12 w-12 text-gray-500 mx-auto mb-4 opacity-50" />
-          <p className="text-gray-400 mb-4">No hay consejos disponibles en este momento</p>
-          <button
-            onClick={recargarConsejos}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition-colors"
-          >
-            <RotateCw className="h-4 w-4" />
-            Generar consejos
-          </button>
+          <p className="text-gray-400 mb-4">
+            {periodo === "yesterday"
+              ? "No se guardaron consejos para ayer"
+              : "No hay consejos disponibles en este momento"}
+          </p>
+          {periodo === "today" && (
+            <button
+              onClick={recargarConsejos}
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition-colors"
+            >
+              <RotateCw className="h-4 w-4" />
+              Generar consejos
+            </button>
+          )}
         </div>
       )}
 
@@ -133,19 +142,59 @@ const CoachIASection: React.FC = () => {
             ))}
           </div>
 
-          {/* Resumen */}
-          <div className="rounded-lg bg-gray-900/60 border border-white/10 p-4">
-            <p className="text-sm text-gray-300">
-              <span className="font-semibold">{consejos.length}</span> consejo
-              {consejos.length !== 1 ? "s" : ""} disponible
-              {consejos.length !== 1 ? "s" : ""} •{" "}
-              <span className="font-semibold">
-                {consejos.filter((c) => c.leido).length}
-              </span>{" "}
-              leído{consejos.filter((c) => c.leido).length !== 1 ? "s" : ""}
-            </p>
-          </div>
         </>
+      )}
+
+      {/* Resumen y paginación de consejos recientes */}
+      {!loading && !error && (
+        <div className="flex items-center gap-3 pt-1">
+          {consejos.length > 0 && (
+            <div className="min-w-0 flex-1 rounded-lg border border-white/10 bg-gray-900/60 p-4">
+              <p className="text-sm text-gray-300">
+                <span className="font-semibold">{consejos.length}</span> consejo
+                {consejos.length !== 1 ? "s" : ""} disponible
+                {consejos.length !== 1 ? "s" : ""} •{" "}
+                <span className="font-semibold">
+                  {consejos.filter((c) => c.leido).length}
+                </span>{" "}
+                leído{consejos.filter((c) => c.leido).length !== 1 ? "s" : ""}
+              </p>
+            </div>
+          )}
+          <nav className="ml-auto shrink-0" aria-label="Consejos por día">
+            <div className="inline-flex items-center rounded-xl border border-white/10 bg-gray-900/60 p-1 shadow-sm">
+            <button
+              type="button"
+              onClick={verConsejosAyer}
+              disabled={actualizando}
+              aria-current={periodo === "yesterday" ? "page" : undefined}
+              className={`inline-flex min-w-28 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                periodo === "yesterday"
+                  ? "bg-blue-600 text-white shadow"
+                  : "text-gray-400 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Ayer
+            </button>
+            <div className="mx-1 h-5 w-px bg-white/10" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={verConsejosHoy}
+              disabled={actualizando}
+              aria-current={periodo === "today" ? "page" : undefined}
+              className={`inline-flex min-w-28 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                periodo === "today"
+                  ? "bg-blue-600 text-white shadow"
+                  : "text-gray-400 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              Hoy
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            </div>
+          </nav>
+        </div>
       )}
 
       {/* Información útil */}

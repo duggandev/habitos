@@ -6,6 +6,7 @@ import {
   EyeOff,
   Lightbulb,
   Award,
+  CirclePlus,
   Zap,
   Heart,
   Loader,
@@ -25,6 +26,8 @@ const getIconoYColor = (tipo: Consejo["tipo"]) => {
       return { icon: Heart, color: "text-red-400", bgColor: "bg-red-900/20", border: "border-red-400/20" };
     case "mejora_habito":
       return { icon: Lightbulb, color: "text-yellow-400", bgColor: "bg-yellow-900/20", border: "border-yellow-400/20" };
+    case "nuevo_habito":
+      return { icon: CirclePlus, color: "text-cyan-400", bgColor: "bg-cyan-900/20", border: "border-cyan-400/20" };
     case "reto":
       return { icon: Zap, color: "text-orange-400", bgColor: "bg-orange-900/20", border: "border-orange-400/20" };
     case "celebracion":
@@ -41,10 +44,11 @@ const getIconoYColor = (tipo: Consejo["tipo"]) => {
 const etiquetaTipo: Record<Consejo["tipo"], string> = {
   motivacion: "Motivación",
   mejora_habito: "Mejora de Hábito",
+  nuevo_habito: "Nuevo Hábito",
   reto: "Reto",
   celebracion: "Celebración",
   felicitacion: "¡Felicitación!",
-  ruptura_racha: "Ruptura de Racha",
+  ruptura_racha: "Recuperar Racha",
 };
 
 const MarkdownRenderer = ({ content }: { content: string }) => {

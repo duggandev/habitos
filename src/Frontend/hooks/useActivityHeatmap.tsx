@@ -6,6 +6,7 @@ interface Day {
   date: string;
   day_of_week: number;
   value: string;
+  in_range: boolean;
 }
 
 interface Week {
