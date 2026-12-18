@@ -11,7 +11,7 @@ type HabitRow = {
   title: string;
   kind: "hacer" | "dejar";
   archived: boolean;
-  habit_entries: Array<{ status: "exito" | "fallo"; entry_date: string }> | null;
+  habit_entries: Array<{ status: "exito" | "fallo"; entry_date: string; created_at: string }> | null;
 };
 type HabitContextRow = [string, "H" | "D", "E" | "F" | "-", number, number, number, number, number];
 
@@ -37,13 +37,13 @@ function getPublishableKey(): string {
   return JSON.parse(keys).default;
 }
 
-function logicalDate(timeZone: string, cutoffHour: number): string {
+function logicalDate(timeZone: string, cutoffHour: number, instant = new Date()): string {
   let validTimeZone = timeZone || "UTC";
   try { new Intl.DateTimeFormat("en", { timeZone: validTimeZone }).format(); } catch { validTimeZone = "UTC"; }
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: validTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", hourCycle: "h23",
-  }).formatToParts(new Date());
+  }).formatToParts(instant);
   const value = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value ?? 0);
   const shifted = new Date(Date.UTC(
     value("year"), value("month") - 1, value("day"),
@@ -110,6 +110,8 @@ function dateMinusDays(date: string, days: number): string {
 
 function streakFor(entries: HabitRow["habit_entries"], today: string): number {
   const successes = new Set((entries ?? []).filter((entry) => entry.status === "exito").map((entry) => entry.entry_date));
+  const hasEntryToday = (entries ?? []).some((entry) => entry.entry_date === today);
+  if (hasEntryToday && !successes.has(today)) return 0;
   let cursor = successes.has(today) ? today : dateMinusDays(today, 1);
   if (!successes.has(cursor)) return 0;
   let streak = 0;
@@ -163,13 +165,24 @@ Deno.serve(async (request) => {
       period?: "today" | "yesterday";
     };
     const [{ data: habits, error: habitsError }, { data: profile, error: profileError }] = await Promise.all([
-      supabase.from("habits").select("title,kind,archived,habit_entries(status,entry_date)").eq("user_id", user.id),
+      supabase.from("habits").select("title,kind,archived,habit_entries(status,entry_date,created_at)").eq("user_id", user.id),
       supabase.from("profiles").select("timezone,day_cutoff_hour").eq("id", user.id).single(),
     ]);
     if (habitsError) throw habitsError;
     if (profileError) throw profileError;
     const today = logicalDate(profile.timezone, profile.day_cutoff_hour);
-    const context = compactHabitContext((habits ?? []) as HabitRow[], today);
+    const localizedHabits = ((habits ?? []) as HabitRow[]).map((habit) => ({
+      ...habit,
+      habit_entries: (habit.habit_entries ?? []).map((entry) => ({
+        ...entry,
+        entry_date: logicalDate(
+          profile.timezone,
+          profile.day_cutoff_hour,
+          new Date(entry.created_at),
+        ),
+      })),
+    }));
+    const context = compactHabitContext(localizedHabits, today);
 
     if (body.action === "habit_suggestions") {
       const goal = body.goal?.trim().slice(0, 240);

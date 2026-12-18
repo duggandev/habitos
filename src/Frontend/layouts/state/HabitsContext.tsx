@@ -4,6 +4,7 @@ import { useAuth } from "@/Frontend/auth/AuthContext";
 import { HabitoControl } from "../../../Backend/Controlador/HabitoControl";
 import { useSubscription } from "./SubscriptionContext";
 import NotificationService, { NotificationType } from "../../services/NotificationService";
+import { nextHabitDayBoundary, normalizeTimeSettings, type UserTimeSettings } from "@/lib/userTime";
 
 export type HabitType = "hacer" | "dejar";
 
@@ -72,6 +73,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activities] = useState<Activity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [timeSettings, setTimeSettings] = useState<UserTimeSettings | null>(null);
   const habitoControl = useMemo(() => new HabitoControl(), []);
   const { subscription } = useSubscription();
 
@@ -82,7 +84,11 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const token = await getToken();
       if (!token) throw new Error('No hay token de autenticación');
       
-      const habitosData = await habitoControl.listarHabitos(token);
+      const [habitosData, user] = await Promise.all([
+        habitoControl.listarHabitos(token),
+        habitoControl.obtenerUsuario(token),
+      ]);
+      setTimeSettings(normalizeTimeSettings(user.zona_horaria, user.cierre_dia_hora));
       const mappedHabits = habitosData.map(h => {
         // Ensure grupo property is properly formatted for group habits
         if (h.es_grupal && h.grupo) {
@@ -129,6 +135,29 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     void refetchHabits();
+  }, [refetchHabits]);
+
+  useEffect(() => {
+    if (!timeSettings) return;
+    const boundary = nextHabitDayBoundary(new Date(), timeSettings);
+    const delay = Math.max(1_000, boundary.getTime() - Date.now() + 250);
+    const timeoutId = window.setTimeout(() => void refetchHabits(), delay);
+    return () => window.clearTimeout(timeoutId);
+  }, [refetchHabits, timeSettings]);
+
+  useEffect(() => {
+    const refresh = () => void refetchHabits();
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    window.addEventListener('focus', refresh);
+    window.addEventListener('habitos:time-settings-changed', refresh);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('habitos:time-settings-changed', refresh);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
   }, [refetchHabits]);
 
   const addHabit: Ctx["addHabit"] = async (titulo, tipo) => {

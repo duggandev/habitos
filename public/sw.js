@@ -82,19 +82,23 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
-  const urlToOpen = event.notification.data && event.notification.data.url
-    ? event.notification.data.url
-    : self.location.origin;
+  const urlToOpen = new URL(
+    event.notification.data && event.notification.data.url
+      ? event.notification.data.url
+      : self.location.origin,
+    self.location.origin
+  );
+  if (urlToOpen.origin !== self.location.origin) return;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window' }).then((clientList) => {
       for (const client of clientList) {
-        if (client.url === urlToOpen && 'focus' in client) {
+        if (client.url === urlToOpen.href && 'focus' in client) {
           return client.focus();
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(urlToOpen);
+        return self.clients.openWindow(urlToOpen.href);
       }
     })
   );

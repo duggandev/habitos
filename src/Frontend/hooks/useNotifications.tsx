@@ -1,125 +1,147 @@
-import { useEffect, useState } from 'react';
-import { useSettings } from './useSettings';
-import { useHabits } from '../layouts/state/HabitsContext';
-import NotificationService, { NotificationType } from '../services/NotificationService';
-import { getNotificationPermission, requestNotificationPermission } from '../../serviceWorkerRegistration';
+import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../auth/AuthContext';
+import { supabase } from '../../lib/supabase';
 
-const notificationService = NotificationService.getInstance();
+function applicationServerKey(value: string): ArrayBuffer {
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64 + '='.repeat((4 - base64.length % 4) % 4);
+  const decoded = atob(padded);
+  const buffer = new ArrayBuffer(decoded.length);
+  const bytes = new Uint8Array(buffer);
+  for (let index = 0; index < decoded.length; index += 1) {
+    bytes[index] = decoded.charCodeAt(index);
+  }
+  return buffer;
+}
+
+async function invokeNotificationFunction<T>(
+  body: Record<string, unknown>,
+): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<T>('habit-notifications', { body });
+  if (error) throw error;
+  if (!data) throw new Error('El servidor no devolvió una respuesta');
+  return data;
+}
 
 export const useNotifications = () => {
-  const { settings } = useSettings();
-  const { habits } = useHabits();
-  const [permission, setPermission] = useState<NotificationPermission>(getNotificationPermission());
-  const [isInitialized, setIsInitialized] = useState<boolean>(false);
-  const [remindersEnabled, setRemindersEnabled] = useState<boolean>(false);
-  const [streakAlertsEnabled, setStreakAlertsEnabled] = useState<boolean>(false);
-  
+  const { userId } = useAuth();
+  const [permission, setPermission] = useState<NotificationPermission>(
+    'Notification' in window ? Notification.permission : 'denied',
+  );
+  const [remindersEnabled, setRemindersEnabled] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
-    const initializeNotifications = async () => {
-      if (permission === 'granted') {
-        try {
-          await notificationService.loadSettings();
-          
-          const initialized = await notificationService.initialize(
-            settings.zona_horaria,
-            settings.cierre_dia_hora
-          );
-          
-          if (initialized) {
-            setRemindersEnabled(notificationService.isNotificationEnabled(NotificationType.REMINDER));
-            setStreakAlertsEnabled(notificationService.isNotificationEnabled(NotificationType.STREAK));
-            setIsInitialized(true);
-          }
-        } catch (error) {
-          console.error('Error al inicializar notificaciones:', error);
+    let active = true;
+
+    const loadStatus = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        if (!userId || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+          if (active) setRemindersEnabled(false);
+          return;
         }
+
+        const registration = await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+          if (active) setRemindersEnabled(false);
+          return;
+        }
+
+        const status = await invokeNotificationFunction<{ enabled: boolean }>({
+          action: 'status',
+          endpoint: subscription.endpoint,
+        });
+        if (active) setRemindersEnabled(status.enabled);
+      } catch (loadError) {
+        if (active) {
+          setError(loadError instanceof Error ? loadError.message : 'No se pudo consultar el estado de las notificaciones');
+        }
+      } finally {
+        if (active) setLoading(false);
       }
     };
 
-    initializeNotifications();
-  }, [permission, settings.zona_horaria, settings.cierre_dia_hora]);
+    void loadStatus();
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
-  useEffect(() => {
-    if (isInitialized) {
-      notificationService.updateSettings(
-        settings.zona_horaria,
-        settings.cierre_dia_hora
-      );
-    }
-  }, [isInitialized, settings.zona_horaria, settings.cierre_dia_hora]);
+  const toggleReminders = useCallback(async (enabled: boolean): Promise<void> => {
+    setSaving(true);
+    setError(null);
+    try {
+      if (!userId) throw new Error('Debes iniciar sesión para configurar notificaciones');
+      if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+        throw new Error('Este navegador no es compatible con notificaciones push');
+      }
 
-
-  useEffect(() => {
-    if (isInitialized && streakAlertsEnabled && habits.length > 0) {
-      habits.forEach(habit => {
-        if (habit.rachas && habit.rachas.actual > 0 && habit.rachas.mejor > 0) {
-          notificationService.scheduleStreakNotification(
-            habit.rachas.actual,
-            habit.rachas.mejor
-          );
+      if (enabled) {
+        const nextPermission = Notification.permission === 'default'
+          ? await Notification.requestPermission()
+          : Notification.permission;
+        setPermission(nextPermission);
+        if (nextPermission !== 'granted') {
+          throw new Error('Necesitas permitir las notificaciones del navegador');
         }
-      });
-    }
-  }, [isInitialized, streakAlertsEnabled, habits]);
 
-  /**
-   * Solicita permiso para enviar notificaciones
-   */
-  const requestPermission = async (): Promise<boolean> => {
-    const newPermission = await requestNotificationPermission();
-    setPermission(newPermission);
-    
-    if (newPermission === 'granted') {
-      const initialized = await notificationService.initialize(
-        settings.zona_horaria,
-        settings.cierre_dia_hora
-      );
-      setIsInitialized(initialized);
-      return initialized;
-    }
-    
-    return false;
-  };
+        const registration = await navigator.serviceWorker.ready;
+        let subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+          const { publicKey } = await invokeNotificationFunction<{ publicKey: string }>({
+            action: 'public_key',
+          });
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: applicationServerKey(publicKey),
+          });
+        }
 
-  /**
-   * Habilita o deshabilita las notificaciones de recordatorio
-   */
-  const toggleReminders = async (enabled: boolean): Promise<void> => {
-    if (!isInitialized && enabled) {
-      const granted = await requestPermission();
-      if (granted) {
-        await notificationService.toggleNotificationType(NotificationType.REMINDER, enabled);
-        setRemindersEnabled(enabled);
+        const data = subscription.toJSON();
+        if (!data.endpoint || !data.keys?.p256dh || !data.keys.auth) {
+          throw new Error('El navegador devolvió una suscripción push incompleta');
+        }
+        await invokeNotificationFunction({
+          action: 'subscribe',
+          subscription: {
+            endpoint: data.endpoint,
+            keys: { p256dh: data.keys.p256dh, auth: data.keys.auth },
+          },
+        });
+        setRemindersEnabled(true);
+        return;
       }
-    } else if (isInitialized) {
-      await notificationService.toggleNotificationType(NotificationType.REMINDER, enabled);
-      setRemindersEnabled(enabled);
-    }
-  };
 
-  /**
-   * Habilita o deshabilita las notificaciones de alerta de racha
-   */
-  const toggleStreakAlerts = async (enabled: boolean): Promise<void> => {
-    if (!isInitialized && enabled) {
-      const granted = await requestPermission();
-      if (granted) {
-        await notificationService.toggleNotificationType(NotificationType.STREAK, enabled);
-        setStreakAlertsEnabled(enabled);
+      if ('serviceWorker' in navigator) {
+        const registration = await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        if (subscription) {
+          await invokeNotificationFunction({
+            action: 'unsubscribe',
+            endpoint: subscription.endpoint,
+          });
+          await subscription.unsubscribe();
+        }
       }
-    } else if (isInitialized) {
-      await notificationService.toggleNotificationType(NotificationType.STREAK, enabled);
-      setStreakAlertsEnabled(enabled);
+      setRemindersEnabled(false);
+    } catch (toggleError) {
+      setError(toggleError instanceof Error ? toggleError.message : 'No se pudo actualizar el recordatorio');
+    } finally {
+      setSaving(false);
     }
-  };
+  }, [userId]);
 
   return {
     permission,
-    isInitialized,
     remindersEnabled,
-    streakAlertsEnabled,
-    requestPermission,
+    loading,
+    saving,
+    error,
     toggleReminders,
-    toggleStreakAlerts
   };
 };

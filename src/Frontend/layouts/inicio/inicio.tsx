@@ -24,7 +24,7 @@ import IASuggestionsModal from "../../components/modals/IASuggestionsModal";
 import { useSubscription } from "../state/SubscriptionContext";
 import { requireUserId, supabase, throwIfError } from "@/lib/supabase";
 import { useSettings } from "../../hooks/useSettings";
-import { formatUserInstant } from "@/lib/userTime";
+import { formatUserInstant, habitDateKey, normalizeTimeSettings } from "@/lib/userTime";
 
 type HabitType = "hacer" | "dejar" | "grupal";
 type Habit = Omit<HabitBase, "tipo"> & { tipo: HabitType; disponibleEn?: string };
@@ -465,9 +465,12 @@ const Inicio: React.FC = () => {
   const { habits, markDone, markFail, removeHabit, editHabit, isLoading, error, refetchHabits } = useHabits();
   const { subscription } = useSubscription();
   const { settings } = useSettings();
-  const userDate = new Intl.DateTimeFormat('es-ES', {
-    day: '2-digit', month: '2-digit', year: 'numeric', timeZone: settings.zona_horaria,
-  }).format(new Date());
+  const logicalToday = habitDateKey(
+    new Date(),
+    normalizeTimeSettings(settings.zona_horaria, settings.cierre_dia_hora),
+  );
+  const [logicalYear, logicalMonth, logicalDay] = logicalToday.split('-');
+  const userDate = `${logicalDay}/${logicalMonth}/${logicalYear}`;
   const userHour = Number(formatUserInstant(new Date(), { timeZone: settings.zona_horaria }, 'HH'));
 
   const [habitToDelete, setHabitToDelete] = React.useState<Habit | null>(null);

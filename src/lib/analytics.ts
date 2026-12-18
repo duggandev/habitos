@@ -1,5 +1,5 @@
 import { requireUserId, supabase, throwIfError } from './supabase';
-import { addDaysToDateKey, daysBetweenDateKeys, formatUserInstant, habitDateKey, normalizeTimeSettings, type UserTimeSettings } from './userTime';
+import { addDaysToDateKey, calculateHabitStreaks, daysBetweenDateKeys, formatUserInstant, habitDateKey, normalizeTimeSettings, type UserTimeSettings } from './userTime';
 
 type Entry = { id: string; user_id: string; status: 'exito' | 'fallo'; comment: string | null; entry_date: string; created_at: string };
 type Habit = { id: string; title: string; kind: 'hacer' | 'dejar'; archived: boolean; group_id: string | null; created_at: string; groups?: { id: string; name: string } | null; habit_entries: Entry[] };
@@ -31,13 +31,6 @@ export interface HabitReportData {
   }>;
 }
 
-function streak(entries: Entry[], today: string) {
-  const dates = new Set(entries.filter((e) => e.status === 'exito').map((e) => e.entry_date)); let actual = 0; let cursor = today;
-  while (dates.has(cursor)) { actual++; cursor = addDaysToDateKey(cursor, -1); }
-  let mejor = 0; let run = 0; let previous = 0; for (const value of [...dates].sort()) { const time = new Date(`${value}T00:00:00Z`).getTime(); run = previous && (time - previous) / 86400000 === 1 ? run + 1 : 1; mejor = Math.max(mejor, run); previous = time; }
-  return { actual, mejor };
-}
-
 async function load(): Promise<{ habits: Habit[]; userId: string; settings: UserTimeSettings }> {
   const userId = await requireUserId();
   const [{ data, error }, { data: profile, error: profileError }] = await Promise.all([
@@ -50,7 +43,7 @@ async function load(): Promise<{ habits: Habit[]; userId: string; settings: User
 
 export async function getHabitStatsData() {
   const { habits, settings } = await load(); const today = habitDateKey(new Date(), settings); let totalSuccess = 0; let totalFail = 0;
-  const mapped = habits.map((habit) => { const entries = [...habit.habit_entries].sort((a, b) => b.entry_date.localeCompare(a.entry_date)); const successes = entries.filter((e) => e.status === 'exito').length; totalSuccess += successes; totalFail += entries.length - successes; return { id: habit.id, titulo: habit.title, tipo: habit.kind, archivado: habit.archived, es_grupal: Boolean(habit.group_id), grupo: habit.groups ? { id: habit.groups.id, nombre: habit.groups.name } : undefined, estadisticas: { tasa_exito: entries.length ? Math.round(successes / entries.length * 100) : 0, total_exitos: successes, total_fallos: entries.length - successes, total_registros: entries.length }, rachas: streak(entries, today), registros_recientes: entries.slice(0, 20).map((e) => ({ id: e.id, estado: e.status, fecha: e.entry_date, comentario: e.comment ?? undefined })) }; });
+  const mapped = habits.map((habit) => { const entries = [...habit.habit_entries].sort((a, b) => b.entry_date.localeCompare(a.entry_date)); const successes = entries.filter((e) => e.status === 'exito').length; totalSuccess += successes; totalFail += entries.length - successes; return { id: habit.id, titulo: habit.title, tipo: habit.kind, archivado: habit.archived, es_grupal: Boolean(habit.group_id), grupo: habit.groups ? { id: habit.groups.id, nombre: habit.groups.name } : undefined, estadisticas: { tasa_exito: entries.length ? Math.round(successes / entries.length * 100) : 0, total_exitos: successes, total_fallos: entries.length - successes, total_registros: entries.length }, rachas: calculateHabitStreaks(entries, today), registros_recientes: entries.slice(0, 20).map((e) => ({ id: e.id, estado: e.status, fecha: e.entry_date, comentario: e.comment ?? undefined })) }; });
   const total = totalSuccess + totalFail; return { habitos: mapped, resumen_general: { total_habitos: mapped.length, habitos_activos_con_racha: mapped.filter((h) => h.rachas.actual > 0).length, estadisticas: { total_registros: total, total_exitos: totalSuccess, total_fallos: totalFail, tasa_exito_promedio: total ? Math.round(totalSuccess / total * 100) : 0 } } };
 }
 
@@ -77,7 +70,7 @@ export async function getHabitReportData(
       const entries = habit.habit_entries.filter(inRange);
       const successes = entries.filter((entry) => entry.status === 'exito').length;
       const failures = entries.length - successes;
-      const streaks = streak(habit.habit_entries, today);
+      const streaks = calculateHabitStreaks(habit.habit_entries, today);
       totalSuccess += successes;
       totalFail += failures;
       bestStreak = Math.max(bestStreak, streaks.mejor);
@@ -133,7 +126,7 @@ export async function getHabitReportData(
 
 export async function getDashboardData() {
   const { habits, settings } = await load(); const today = habitDateKey(new Date(), settings);
-  const mapped = habits.filter((h) => !h.archived).map((habit) => { const entries = [...habit.habit_entries].sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.created_at.localeCompare(a.created_at)); const latest = entries[0]; const todayEntry = entries.find((e) => e.entry_date === today); const successes = entries.filter((e) => e.status === 'exito').length; return { id: habit.id, titulo: habit.title, tipo: habit.kind, es_grupal: Boolean(habit.group_id), rachas: streak(entries, today), ultimo_registro: latest ? { hora: formatUserInstant(latest.created_at, settings), fecha: latest.entry_date, instante: latest.created_at, estado: latest.status, comentario: latest.comment ?? '', dias_desde_ultimo: daysBetweenDateKeys(latest.entry_date, today) } : { hora: '', fecha: '', instante: '', estado: '', comentario: '', dias_desde_ultimo: 0 }, estadisticas: { total_registros: entries.length, total_exitos: successes, total_fallos: entries.length - successes, tasa_exito: entries.length ? Math.round(successes / entries.length * 100) : 0 }, registro_hoy: { completado: Boolean(todayEntry), estado: todayEntry?.status ?? '', comentario: todayEntry?.comment ?? '', puede_registrar: !todayEntry, fecha_local_usuario: today }, fecha_creacion: habit.created_at }; });
+  const mapped = habits.filter((h) => !h.archived).map((habit) => { const entries = [...habit.habit_entries].sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.created_at.localeCompare(a.created_at)); const latest = entries[0]; const todayEntry = entries.find((e) => e.entry_date === today); const successes = entries.filter((e) => e.status === 'exito').length; return { id: habit.id, titulo: habit.title, tipo: habit.kind, es_grupal: Boolean(habit.group_id), rachas: calculateHabitStreaks(entries, today), ultimo_registro: latest ? { hora: formatUserInstant(latest.created_at, settings), fecha: latest.entry_date, instante: latest.created_at, estado: latest.status, comentario: latest.comment ?? '', dias_desde_ultimo: daysBetweenDateKeys(latest.entry_date, today) } : { hora: '', fecha: '', instante: '', estado: '', comentario: '', dias_desde_ultimo: 0 }, estadisticas: { total_registros: entries.length, total_exitos: successes, total_fallos: entries.length - successes, tasa_exito: entries.length ? Math.round(successes / entries.length * 100) : 0 }, registro_hoy: { completado: Boolean(todayEntry), estado: todayEntry?.status ?? '', comentario: todayEntry?.comment ?? '', puede_registrar: !todayEntry, fecha_local_usuario: today }, fecha_creacion: habit.created_at }; });
   return { habitos: mapped, resumen: { total_habitos: mapped.length, habitos_con_racha_activa: mapped.filter((h) => h.rachas.actual > 0).length, habitos_registrados_hoy: mapped.filter((h) => h.registro_hoy.completado).length, fecha_local_usuario: today } };
 }
 

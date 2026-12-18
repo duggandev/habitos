@@ -180,30 +180,11 @@ const SettingsPage: React.FC = () => {
   // Integración de notificaciones
   const {
     remindersEnabled,
-    streakAlertsEnabled,
-    toggleReminders,
-    toggleStreakAlerts
+    loading: notificationsLoading,
+    saving: notificationsSaving,
+    error: notificationError,
+    toggleReminders
   } = useNotifications();
-  
-  const [notifDaily, setNotifDaily] = React.useState(remindersEnabled);
-  const [notifWeekly, setNotifWeekly] = React.useState(false);
-  const [notifStreak, setNotifStreak] = React.useState(streakAlertsEnabled);
-  const [notifGroup, setNotifGroup] = React.useState(false);
-  
-  React.useEffect(() => {
-    setNotifDaily(remindersEnabled);
-    setNotifStreak(streakAlertsEnabled);
-  }, [remindersEnabled, streakAlertsEnabled]);
-  
-  const handleDailyRemindersToggle = async (enabled: boolean) => {
-    setNotifDaily(enabled);
-    await toggleReminders(enabled);
-  };
-
-  const handleStreakAlertsToggle = async (enabled: boolean) => {
-    setNotifStreak(enabled);
-    await toggleStreakAlerts(enabled);
-  };
 
   const timezoneOptions = timezones.map(tz => ({
     label: tz.label,
@@ -249,57 +230,24 @@ const SettingsPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Notificaciones — BLOQUEADO */}
-      <Card
-        title="Notificaciones"
-        icon={Bell}
-        comingSoon
-        comingSoonNote="Pronto podrás configurar recordatorios diarios, alertas de racha, reportes semanales y actualizaciones de grupo."
-      >
-        <div className="divide-y divide-white/10 rounded-xl border border-white/10 bg-white/5">
+      {/* Notificaciones */}
+      <Card title="Notificaciones" icon={Bell}>
+        <div className="rounded-xl border border-white/10 bg-white/5">
           <div className="p-4">
             <Row>
               <div>
                 <Label>Recordatorios Diarios</Label>
-                <Hint>Recibe recordatorios para completar tus hábitos</Hint>
+                <Hint>Recibe avisos 12, 6 y 1 hora antes del cierre si tienes hábitos pendientes</Hint>
               </div>
               <Toggle 
-                checked={notifDaily} 
-                onChange={handleDailyRemindersToggle} 
-                disabled 
+                checked={remindersEnabled}
+                onChange={(enabled) => void toggleReminders(enabled)}
+                disabled={notificationsLoading || notificationsSaving}
               />
             </Row>
-          </div>
-          <div className="p-4">
-            <Row>
-              <div>
-                <Label>Alertas de Racha</Label>
-                <Hint>Notificaciones cuando estés cerca de superar tu récord</Hint>
-              </div>
-              <Toggle 
-                checked={notifStreak} 
-                onChange={handleStreakAlertsToggle} 
-                disabled 
-              />
-            </Row>
-          </div>
-          <div className="p-4">
-            <Row>
-              <div>
-                <Label>Reportes Semanales</Label>
-                <Hint>Resumen semanal de tu progreso</Hint>
-              </div>
-              <Toggle checked={notifWeekly} onChange={setNotifWeekly} disabled />
-            </Row>
-          </div>
-          <div className="p-4">
-            <Row>
-              <div>
-                <Label>Actualizaciones de Grupo</Label>
-                <Hint>Actividad en hábitos grupales</Hint>
-              </div>
-              <Toggle checked={notifGroup} onChange={setNotifGroup} disabled />
-            </Row>
+            {notificationsLoading && <Hint>Consultando suscripción...</Hint>}
+            {notificationsSaving && <Hint>Guardando...</Hint>}
+            {notificationError && <p role="alert" className="mt-2 text-sm text-rose-400">{notificationError}</p>}
           </div>
         </div>
       </Card>

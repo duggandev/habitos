@@ -1,24 +1,15 @@
 import { HabitoDTO, HabitoRespuestaDTO } from '../Dto/HabitoDTO';
 import { GrupoInvitacionResponse } from '../Modelo/ApiModelos';
 import { requireUserId, supabase, throwIfError } from '@/lib/supabase';
-import { addDaysToDateKey, formatUserInstant, habitDateKey, normalizeTimeSettings, type UserTimeSettings } from '@/lib/userTime';
+import { calculateHabitStreaks, formatUserInstant, habitDateKey, normalizeTimeSettings, type UserTimeSettings } from '@/lib/userTime';
 
 type Entry = { id: string; user_id: string; status: 'exito' | 'fallo'; comment: string | null; entry_date: string; created_at: string };
 type HabitRow = { id: string; user_id: string; group_id: string | null; title: string; kind: 'hacer' | 'dejar'; archived: boolean; created_at: string; groups?: { id: string; name: string; description?: string } | null; habit_entries?: Entry[] };
 
-function streaks(entries: Entry[], today: string) {
-  const dates = new Set(entries.filter((e) => e.status === 'exito').map((e) => e.entry_date));
-  let current = 0; let cursor = today;
-  for (;;) { if (!dates.has(cursor)) break; current += 1; cursor = addDaysToDateKey(cursor, -1); }
-  let best = 0; let run = 0; let previous: Date | null = null;
-  for (const value of [...dates].sort()) { const date = new Date(`${value}T00:00:00Z`); run = previous && (date.getTime() - previous.getTime()) / 86400000 === 1 ? run + 1 : 1; best = Math.max(best, run); previous = date; }
-  return { actual: current, mejor: best };
-}
-
 function progress(entries: Entry[], settings: UserTimeSettings) {
   const sorted = [...entries].sort((a, b) => b.entry_date.localeCompare(a.entry_date));
   const today = habitDateKey(new Date(), settings); const todayEntry = sorted.find((entry) => entry.entry_date === today); const successes = sorted.filter((entry) => entry.status === 'exito').length;
-  return { rachas: streaks(sorted, today), registro_hoy: { completado: Boolean(todayEntry), estado: todayEntry?.status ?? null, comentario: todayEntry?.comment ?? null, fecha_local_usuario: today, puede_registrar: !todayEntry }, registros_recientes: sorted.slice(0, 15).map((entry) => ({ id: entry.id, fecha: entry.entry_date, hora: formatUserInstant(entry.created_at, settings), estado: entry.status, comentario: entry.comment })), tasa_exito: sorted.length ? Math.round((successes / sorted.length) * 100) : 0, total_exitos: successes, total_fallos: sorted.length - successes, total_registros: sorted.length };
+  return { rachas: calculateHabitStreaks(sorted, today), registro_hoy: { completado: Boolean(todayEntry), estado: todayEntry?.status ?? null, comentario: todayEntry?.comment ?? null, fecha_local_usuario: today, puede_registrar: !todayEntry }, registros_recientes: sorted.slice(0, 15).map((entry) => ({ id: entry.id, fecha: entry.entry_date, hora: formatUserInstant(entry.created_at, settings), estado: entry.status, comentario: entry.comment })), tasa_exito: sorted.length ? Math.round((successes / sorted.length) * 100) : 0, total_exitos: successes, total_fallos: sorted.length - successes, total_registros: sorted.length };
 }
 
 async function loadUserTimeSettings(userId: string): Promise<UserTimeSettings> {
@@ -68,7 +59,7 @@ export class HabitoDAO {
     }
     const { data, error } = await supabase.from('habit_entries').upsert({ habit_id: habitId, user_id: userId, status: registro.estado, comment: registro.comentario?.trim() || null, entry_date: today }, { onConflict: 'habit_id,user_id,entry_date' }).select().single(); throwIfError(error);
     const { data: all, error: allError } = await supabase.from('habit_entries').select('*').eq('habit_id', habitId).eq('user_id', userId); throwIfError(allError);
-    return { id: data.id, fecha: habitDateKey(data.created_at, settings), estado: data.status === 'exito' ? 'success' : 'fail', comentario: data.comment ?? undefined, rachas_usuario: streaks(localizeEntries((all ?? []) as Entry[], settings), today) };
+    return { id: data.id, fecha: habitDateKey(data.created_at, settings), estado: data.status === 'exito' ? 'success' : 'fail', comentario: data.comment ?? undefined, rachas_usuario: calculateHabitStreaks(localizeEntries((all ?? []) as Entry[], settings), today) };
   }
 
   async eliminarHabito(habitId: string, token: string): Promise<void> { if (!token) throw new Error('Token de autenticación requerido'); const { error } = await supabase.from('habits').delete().eq('id', habitId); throwIfError(error); }
@@ -83,8 +74,23 @@ export class HabitoDAO {
     if (!token) throw new Error('Token de autenticación requerido'); const userId = await requireUserId(); const settings = await loadUserTimeSettings(userId);
     const { data: habit, error } = await supabase.from('habits').select('*, groups(id,name,description), habit_entries(id,user_id,status,comment,entry_date,created_at)').eq('id', idHabito).single(); throwIfError(error); const row = habit as HabitRow;
     if (!row.group_id) throw new Error('El hábito no es grupal');
-    const { data: members, error: membersError } = await supabase.from('group_members').select('user_id,role,profiles(id,full_name)').eq('group_id', row.group_id); throwIfError(membersError);
-    const entries = localizeEntries(row.habit_entries ?? [], settings); const mapped = (members ?? []).map((member: any) => ({ id_usuario: member.user_id, nombre: member.profiles?.full_name || 'Usuario', rol: member.role, progreso: progress(entries.filter((entry) => entry.user_id === member.user_id), settings) })); const me = mapped.find((member: any) => member.id_usuario === userId);
+    const { data: members, error: membersError } = await supabase.from('group_members').select('user_id,role,profiles(id,full_name,timezone,day_cutoff_hour)').eq('group_id', row.group_id); throwIfError(membersError);
+    const mapped = (members ?? []).map((member: any) => {
+      const memberSettings = normalizeTimeSettings(
+        member.profiles?.timezone,
+        member.profiles?.day_cutoff_hour,
+      );
+      const memberEntries = localizeEntries(
+        (row.habit_entries ?? []).filter((entry) => entry.user_id === member.user_id),
+        memberSettings,
+      );
+      return {
+        id_usuario: member.user_id,
+        nombre: member.profiles?.full_name || 'Usuario',
+        rol: member.role,
+        progreso: progress(memberEntries, memberSettings),
+      };
+    }); const me = mapped.find((member: any) => member.id_usuario === userId);
     return { id: row.id, titulo: row.title, tipo: row.kind, es_grupal: true, archivado: row.archived, fecha_creacion: row.created_at, id_propietario: row.user_id, mi_progreso: me?.progreso ?? progress([], settings), mi_rol_en_grupo: me?.rol ?? 'miembro', progreso_miembros: mapped, grupo: { id: row.groups?.id, nombre: row.groups?.name, descripcion: row.groups?.description ?? null } };
   }
 
