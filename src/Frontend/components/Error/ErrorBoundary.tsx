@@ -77,8 +77,6 @@ class ErrorBoundary extends React.Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('Error caught by error boundary:', error, errorInfo);
-    localStorage.clear();
-    sessionStorage.clear();
   }
 
   public render() {

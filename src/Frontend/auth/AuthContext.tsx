@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import type { Session, User } from '@supabase/supabase-js';
 import { useNavigate } from 'react-router-dom';
 import { LogOut, UserRound } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { getValidAccessToken, getValidSession, supabase } from '@/lib/supabase';
 
 type AuthValue = {
   isLoaded: boolean;
@@ -21,20 +21,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (active) { setSession(data.session); setIsLoaded(true); }
-    });
+    let authRevision = 0;
+
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      authRevision += 1;
       setSession(nextSession);
       setIsLoaded(true);
     });
-    return () => { active = false; listener.subscription.unsubscribe(); };
+
+    const initialRevision = authRevision;
+    void getValidSession()
+      .then((storedSession) => {
+        if (active && authRevision === initialRevision) setSession(storedSession);
+      })
+      .catch((error: unknown) => {
+        // A temporary network failure must not erase the stored session.
+        console.warn('No se pudo validar la sesion guardada:', error);
+      })
+      .finally(() => {
+        if (active) setIsLoaded(true);
+      });
+
+    const revalidateSession = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      const revisionBeforeValidation = authRevision;
+      void getValidSession()
+        .then((validSession) => {
+          if (active && authRevision === revisionBeforeValidation) setSession(validSession);
+        })
+        .catch((error: unknown) => {
+          // Keep the current session and retry when connectivity returns.
+          console.warn('No se pudo renovar la sesion:', error);
+        });
+    };
+
+    document.addEventListener('visibilitychange', revalidateSession);
+    window.addEventListener('online', revalidateSession);
+
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', revalidateSession);
+      window.removeEventListener('online', revalidateSession);
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
-  const getToken = useCallback(async () => {
-    const { data } = await supabase.auth.getSession();
-    return data.session?.access_token ?? null;
-  }, []);
+  const getToken = useCallback(() => getValidAccessToken(), []);
 
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
