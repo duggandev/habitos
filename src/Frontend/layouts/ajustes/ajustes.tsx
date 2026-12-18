@@ -1,6 +1,7 @@
 import React from "react";
 import {
   Moon,
+  Sun,
   Globe2,
   Bell,
   Shield,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { useSettings } from "../../hooks/useSettings";
 import { useNotifications } from "../../hooks/useNotifications";
+import { useTheme } from "../../theme/ThemeContext";
 
 /* ---------- UI helpers ---------- */
 
@@ -175,7 +177,8 @@ const SettingsPage: React.FC = () => {
     error, 
     updateSettings 
   } = useSettings();
-  const [darkMode, setDarkMode] = React.useState(true);
+  const { theme, setTheme } = useTheme();
+  const darkMode = theme === "dark";
   
   // Integración de notificaciones
   const {
@@ -204,26 +207,31 @@ const SettingsPage: React.FC = () => {
         <p className="mt-1 text-gray-400">Personaliza tu experiencia en Hábitos</p>
       </div>
 
-      {/* Apariencia — BLOQUEADO */}
-      <Card
-        title="Apariencia"
-        icon={Moon}
-        comingSoon
-        comingSoonNote="Aquí podrás alternar entre modo claro/oscuro y elegir acentos de color."
-      >
+      {/* Apariencia */}
+      <Card title="Apariencia" icon={darkMode ? Moon : Sun}>
         <div className="rounded-xl border border-white/10 bg-white/5 p-4">
           <Row>
             <div>
               <Label>Modo Oscuro</Label>
-              <Hint>Cambia entre tema claro y oscuro</Hint>
+              <Hint>Activa el tema oscuro o usa un modo claro suave</Hint>
             </div>
-            <Toggle checked={darkMode} onChange={setDarkMode} disabled />
+            <Toggle checked={darkMode} onChange={(enabled) => setTheme(enabled ? "dark" : "light")} />
           </Row>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:w-80">
-            <button className="h-9 rounded-lg border border-white/10 bg-gray-800/60 text-sm text-gray-300 opacity-60">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:w-80" role="group" aria-label="Seleccionar tema">
+            <button
+              type="button"
+              aria-pressed={theme === "light"}
+              onClick={() => setTheme("light")}
+              className={`h-9 rounded-lg border text-sm transition ${theme === "light" ? "border-blue-500 bg-blue-500/15 text-blue-700" : "border-white/10 bg-gray-800/60 text-gray-300 hover:border-blue-400/50"}`}
+            >
               Tema Claro
             </button>
-            <button className="h-9 rounded-lg border border-white/10 bg-gray-800/60 text-sm text-gray-300 opacity-60">
+            <button
+              type="button"
+              aria-pressed={theme === "dark"}
+              onClick={() => setTheme("dark")}
+              className={`h-9 rounded-lg border text-sm transition ${theme === "dark" ? "border-blue-500 bg-blue-500/15 text-blue-300" : "border-white/10 bg-gray-800/60 text-gray-300 hover:border-blue-400/50"}`}
+            >
               Tema Oscuro
             </button>
           </div>

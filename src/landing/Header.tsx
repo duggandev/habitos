@@ -1,13 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Menu,
 } from "lucide-react";
 
-type Theme = "light" | "dark" | "system";
-
 const styles = `
   .nav-link {
-    color: white;
+    color: inherit;
     position: relative;
     transition: all 0.3s ease;
   }
@@ -23,29 +21,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ onLoginClick, onRegisterClick }) => {
-  const [theme] = useState<Theme>("system");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    const applyTheme = () => {
-      const root = document.documentElement;
-
-      if (theme === "system") {
-        const systemPrefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        root.classList.toggle("dark", systemPrefersDark);
-      } else {
-        root.classList.toggle("dark", theme === "dark");
-      }
-    };
-
-    applyTheme();
-
-    if (theme === "system") {
-      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-      mediaQuery.addEventListener("change", applyTheme);
-      return () => mediaQuery.removeEventListener("change", applyTheme);
-    }
-  }, [theme]);
 
   return (
     <>
@@ -54,11 +30,11 @@ export const Header: React.FC<HeaderProps> = ({ onLoginClick, onRegisterClick })
         <div className="mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="max-w-7xl mx-auto">
             {/* Barra flotante redondeada */}
-            <div className="flex justify-between items-center bg-transparent border border-gray-200 dark:border-gray-700 rounded-full px-6 py-3 backdrop-blur-sm shadow-lg shadow-blue-500/10 dark:shadow-blue-400/10">
+            <div className="flex justify-between items-center bg-white/70 text-gray-900 dark:bg-gray-950/40 dark:text-white border border-gray-200 dark:border-gray-700 rounded-full px-6 py-3 backdrop-blur-sm shadow-lg shadow-blue-500/10 dark:shadow-blue-400/10">
               {/* Logo */}
               <a href="#" className="flex items-center gap-0.5">
                 <img src="/favicon.svg" alt="Hábitos" className="w-8 h-8" />
-                <span className="text-base font-bold text-white hidden sm:inline">abitos</span>
+                <span className="text-base font-bold hidden sm:inline">abitos</span>
               </a>
 
               {/* Nav (desktop) - oculto en pantallas pequeñas */}

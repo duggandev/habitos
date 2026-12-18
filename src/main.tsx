@@ -6,14 +6,17 @@ import { registerServiceWorker } from "./serviceWorkerRegistration";
 
 import { BrowserRouter } from "react-router-dom";
 import { AuthProvider } from "./Frontend/auth/AuthContext";
+import { ThemeProvider } from "./Frontend/theme/ThemeContext";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <AuthProvider>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
   </React.StrictMode>
 );
 
